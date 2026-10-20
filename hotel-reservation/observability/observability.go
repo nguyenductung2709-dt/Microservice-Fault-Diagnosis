@@ -75,7 +75,7 @@ func Init(ctx context.Context, service string) (*Runtime, error) {
 	otel.SetTracerProvider(provider)
 	otel.SetTextMapPropagator(propagators())
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
-		runtime.Logger.Error().Err(err).Str("error.type", "telemetry_export").Msg("Telemetry export failed")
+		runtime.Logger.Error().Err(err).Str("event", "telemetry.export.failed").Str("error.type", "telemetry_export").Msg("Telemetry export failed")
 	}))
 	return runtime, nil
 }
@@ -152,11 +152,10 @@ func propagators() propagation.TextMapPropagator {
 	return propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{})
 }
 
-// NewLogger puts the same service identity on logs and traces. JSON log
-// collection and application-wide event instrumentation are separate work.
+// NewLogger emits newline-delimited JSON with the same identity as traces.
+// Timestamp formatting is local to this logger, independent of global zerolog settings.
 func NewLogger(out io.Writer, res *resource.Resource) zerolog.Logger {
-	writer := zerolog.ConsoleWriter{Out: out, TimeFormat: time.RFC3339Nano}
-	context := zerolog.New(writer).With().Timestamp()
+	context := zerolog.New(zerolog.SyncWriter(out)).Hook(utcTimestamp{}).With()
 	for _, key := range []string{"service.name", "service.namespace", "service.version", "service.instance.id", "deployment.environment.name", "host.name"} {
 		if value, ok := res.Set().Value(attribute.Key(key)); ok {
 			context = context.Str(key, value.AsString())
@@ -165,9 +164,20 @@ func NewLogger(out io.Writer, res *resource.Resource) zerolog.Logger {
 	return context.Logger()
 }
 
-// Logger is the common entry point for request-aware logs in subsequent work.
+type utcTimestamp struct{}
+
+func (utcTimestamp) Run(event *zerolog.Event, _ zerolog.Level, _ string) {
+	event.Str("timestamp", time.Now().UTC().Format(time.RFC3339Nano))
+}
+
+// Logger enriches a context logger (or the process logger) with the active span.
+// Valid unsampled spans still carry IDs; events outside a trace omit them.
 func Logger(ctx context.Context) zerolog.Logger {
-	logger := log.Logger.With()
+	base := zerolog.Ctx(ctx)
+	if base.GetLevel() == zerolog.Disabled {
+		base = &log.Logger
+	}
+	logger := base.With()
 	sc := trace.SpanContextFromContext(ctx)
 	if sc.IsValid() {
 		logger = logger.Str("trace_id", sc.TraceID().String()).Str("span_id", sc.SpanID().String())
@@ -183,14 +193,25 @@ func Run(service string, serve func(context.Context, *Runtime) error) (err error
 	if err != nil {
 		return err
 	}
-	zerolog.TimestampFunc = func() time.Time { return time.Now().UTC() }
 	log.Logger = runtime.Logger
+	ctx = runtime.Logger.WithContext(ctx)
+	runtime.Logger.Info().Str("event", "service.started").Msg("Service runtime initialized")
+	completed := false
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if shutdownErr := runtime.TracerProvider.Shutdown(shutdownCtx); shutdownErr != nil {
-			runtime.Logger.Error().Err(shutdownErr).Str("error.type", "telemetry_shutdown").Msg("Could not flush telemetry")
+			runtime.Logger.Error().Err(shutdownErr).Str("event", "telemetry.shutdown.failed").Str("error.type", "telemetry_shutdown").Msg("Could not flush telemetry")
 		}
+		event := runtime.Logger.Info()
+		if !completed {
+			event = runtime.Logger.Error().Str("error.type", "internal").Bool("handler.aborted", true)
+		} else if err != nil {
+			event = runtime.Logger.Error().Str("error.type", ErrorType(err))
+		}
+		event.Str("event", "service.stopped").Msg("Service runtime stopped")
 	}()
-	return serve(ctx, runtime)
+	err = serve(ctx, runtime)
+	completed = true
+	return err
 }

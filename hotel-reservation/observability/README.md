@@ -1,6 +1,6 @@
 # Shared observability
 
-Every service executable starts through `observability.Run`. The package initializes native OpenTelemetry tracing, installs W3C Trace Context and Baggage propagation, provides the same service identity to the console logger, and flushes queued spans after graceful HTTP/gRPC shutdown. Jaeger remains the trace backend; an OpenTelemetry Collector is not required for this first milestone.
+Every service executable starts through `observability.Run`. The package initializes native OpenTelemetry tracing, installs W3C Trace Context and Baggage propagation, provides the same service identity to the JSON logger, and flushes queued spans after graceful HTTP/gRPC shutdown. Jaeger remains the trace backend; an OpenTelemetry Collector is not required for this milestone.
 
 ## Identity contract
 
@@ -34,9 +34,31 @@ The old OpenTracing/Jaeger SDKs and their environment variables have been remove
 - `GRPCServerOption` and `GRPCClientOption` install the official OpenTelemetry stats handlers and consistent `error.type` classification. RPC messages are not captured.
 - `StartDependency` creates a client span with `db.system.name`, `server.address`, and `dependency.name`. Pass the returned context to the dependency call, call `RecordError` with its result, then end the span.
 - `ErrorType` classifies errors as `timeout`, `canceled`, `unavailable`, `invalid_argument`, `unauthenticated`, `permission_denied`, `not_found`, `conflict`, `resource_exhausted`, or `internal`. A Memcached miss is `cache_miss`; `RecordError` treats expected cache misses and absent MongoDB documents as normal dependency outcomes.
-- `Logger(ctx)` returns a logger enriched with the current `trace_id` and `span_id`. Application-wide structured event logging and centralized log collection are subsequent milestones.
+- `Logger(ctx)` returns a logger enriched with the current `trace_id` and `span_id`. Service-specific application events and centralized log collection are subsequent milestones.
 
 All ten services have native HTTP/gRPC instrumentation. Existing MongoDB/Memcached spans use the shared dependency helper. Database reads in the hotel-search path propagate their dependency context, including concurrent profile/rate lookups. No metrics SDK or log exporter is initialized in this milestone.
+
+## Structured log contract
+
+`NewLogger` writes one JSON object per line to stdout in the service runtime. Each event includes `timestamp` (UTC RFC3339 with fractional seconds), `level`, `message`, and the six identity fields above (`host.name` included). Writes through a shared logger are synchronized. Existing zerolog calls inherit JSON formatting once `Run` initializes the runtime; service-specific messages still need a separate instrumentation pass. Third-party output, `fmt.Print`, standard-library logging, and package initialization before `Run` are outside this contract.
+
+Use `logger := observability.Logger(ctx)` followed by `logger.Info().Str("event", "booking.created").Msg("Booking created")`. The helper honors a zerolog logger attached to the context, otherwise it uses the process logger. Pass the current operation's context: a dependency context produces the dependency span ID. Valid unsampled spans still supply correlation IDs, although their traces may not be stored. Background events without a span omit both IDs. The helper does not automatically redact arbitrary application messages; callers must choose safe fields.
+
+Shared HTTP and gRPC server middleware emit one completion event per request/RPC (subject to the existing `LOG_LEVEL` filter):
+
+| Field | HTTP | gRPC server |
+| --- | --- | --- |
+| `event` | `http.request.completed` | `rpc.server.completed` |
+| `operation` | Method plus configured route | Full RPC method |
+| Protocol fields | `http.request.method`, `http.route`, `http.response.status_code` | `rpc.system`, `rpc.service`, `rpc.method`, `rpc.grpc.status_code` (numeric) |
+| Shared result fields | `duration_ms`, `outcome`, `error.type` on failures | Same |
+| Correlation | HTTP server span IDs | RPC server span IDs |
+
+HTTP success is `info`/`success`; 4xx is `warn`/`rejected`; 5xx is `error`/`error`. An aborted/panicking handler emits `error`/`error` with `handler.aborted=true` and no invented response status; panic handling remains with the HTTP server. gRPC success is `info`/`success`, cancellation is `info`/`canceled`, expected request/authentication/conflict errors are `warn`/`rejected`, and other failures (including deadline, unavailable and resource exhausted) are `error`/`error`. Both unary and streaming RPCs log at completion. Outbound gRPC calls remain traced without generating a second completion log on the client.
+
+These completion events use an allowlist: configured routes/methods and classified results only. They exclude URL paths/query values, request/response bodies, headers, cookies, gRPC metadata/messages, and raw error/status/panic messages. They remain useful without trace access because service, operation, status and duration are explicit.
+
+Runtime lifecycle events are `service.started` (runtime initialized, not a readiness assertion), `service.stopped`, `telemetry.export.failed`, and `telemetry.shutdown.failed`. Logs remain on stdout/Docker logs until a collection backend is added.
 
 ## Validation
 
@@ -46,4 +68,4 @@ Requires Go 1.24 or newer. The Docker image uses Go 1.25.1, and dependencies are
 go test -race -mod=vendor ./...
 ```
 
-Tests cover incoming W3C parent context, an actual HTTP → gRPC client → gRPC server → dependency chain, parent sampling, identity metadata, error classification, query/body/header redaction, OTLP HTTP encoding, shutdown flushing, and an unavailable telemetry receiver. Existing frontend and reservation regression tests remain included.
+Tests cover incoming W3C parent context, an actual HTTP → gRPC client → gRPC server → dependency chain, parent sampling, identity metadata, error classification, query/body/header redaction, OTLP HTTP encoding, shutdown flushing, and an unavailable telemetry receiver. Logging tests cover concurrent JSON writes, UTC timestamps, identity, current/unsampled span IDs, HTTP success/rejection/failure/abort handling, unary and streaming gRPC completion, server-span correlation, severity and sensitive-data exclusion. Existing frontend and reservation regression tests remain included.
