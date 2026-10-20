@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -29,8 +31,8 @@ type Address struct {
 	Lon          float32 `bson:"lon"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
-	log.Info().Msg("Generating test data...")
+func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(), error) {
+	logger := observability.Logger(ctx)
 
 	newProfiles := []interface{}{
 		Hotel{
@@ -160,25 +162,38 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	}
 
 	uri := fmt.Sprintf("mongodb://%s", url)
-	log.Info().Msgf("Attempting connection to %v", uri)
-
-	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
 	if err != nil {
-		log.Panic().Msg(err.Error())
+		return nil, nil, fmt.Errorf("initialize profile database client: %w", err)
 	}
-	log.Info().Msg("Successfully connected to MongoDB")
-
-	collection := client.Database("profile-db").Collection("hotels")
-	_, err = collection.InsertMany(context.TODO(), newProfiles)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into profile DB")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			log.Fatal().Msg(err.Error())
+	logger.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "mongodb-profile").Msg("Profile database client initialized")
+	closeClient := func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := client.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("dependency.name", "mongodb-profile").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect profile database client")
 		}
 	}
+	seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	seedCtx, span := observability.StartDependency(seedCtx, "mongodb_profile_seed", "mongodb", "mongodb-profile")
+	defer span.End()
+	started := time.Now()
+	collection := client.Database("profile-db").Collection("hotels")
+	// A restart must not add another copy of the same seeded hotel profile.
+	for _, item := range newProfiles {
+		hotel := item.(Hotel)
+		filter := bson.M{"id": hotel.Id}
+		_, err := collection.UpdateOne(seedCtx, filter, bson.M{"$setOnInsert": hotel}, options.Update().SetUpsert(true))
+		if err != nil {
+			observability.RecordError(span, err)
+			dependencyLogger := observability.Logger(seedCtx)
+			dependencyLogger.Error().Str("event", "dependency.failed").Str("operation", "mongodb_profile_seed").Str("dependency.name", "mongodb-profile").
+				Str("error.type", observability.ErrorType(err)).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not seed profile data")
+			closeClient()
+			return nil, nil, fmt.Errorf("seed profile data: %w", err)
+		}
+	}
+	logger.Info().Str("event", "database.seed.completed").Str("dependency.name", "mongodb-profile").Int("seed_record_count", len(newProfiles)).Msg("Profile seed data is ready")
+	return client, closeClient, nil
 }

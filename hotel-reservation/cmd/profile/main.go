@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io/ioutil"
 	"os"
 	"strconv"
@@ -18,27 +19,32 @@ import (
 func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
 
-	log.Info().Msg("Reading config...")
+	log.Info().Str("event", "configuration.loading").Msg("Loading profile configuration")
 	jsonFile, err := os.Open("config.json")
 	if err != nil {
-		log.Error().Msgf("Got error while reading config: %v", err)
+		return fmt.Errorf("read profile configuration: %w", err)
 	}
 
 	defer jsonFile.Close()
 
-	byteValue, _ := ioutil.ReadAll(jsonFile)
+	byteValue, err := ioutil.ReadAll(jsonFile)
+	if err != nil {
+		return fmt.Errorf("read profile configuration: %w", err)
+	}
 
 	var result map[string]string
-	json.Unmarshal([]byte(byteValue), &result)
+	if err := json.Unmarshal(byteValue, &result); err != nil {
+		return fmt.Errorf("decode profile configuration: %w", err)
+	}
 
-	log.Info().Msg("Initializing DB connection...")
-	mongoClient, mongoClose := initializeDatabase(result["ProfileMongoAddress"])
+	mongoClient, mongoClose, err := initializeDatabase(ctx, result["ProfileMongoAddress"])
+	if err != nil {
+		return err
+	}
 	defer mongoClose()
 
-	log.Info().Msgf("Read profile memcashed address: %v", result["ProfileMemcAddress"])
-	log.Info().Msg("Initializing Memcashed client...")
 	memcClient := tune.NewMemCClient2(result["ProfileMemcAddress"])
-	log.Info().Msg("Success")
+	log.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "memcached-profile").Msg("Profile cache client initialized")
 
 	servPort, _ := strconv.Atoi(result["ProfilePort"])
 	servIP := result["ProfileIP"]
@@ -48,29 +54,27 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	)
 	flag.Parse()
 
-	log.Info().Msgf("Initializing consul agent [host: %v]...", *consulAddr)
 	registry, err := registry.NewClient(*consulAddr)
 	if err != nil {
-		log.Panic().Msgf("Got error while initializing consul agent: %v", err)
+		return fmt.Errorf("initialize profile service discovery: %w", err)
 	}
-	log.Info().Msg("Consul agent initialized")
+	log.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "consul").Msg("Service discovery client initialized")
 
 	srv := &profile.Server{
-		Port:           servPort,
-		IpAddr:         servIP,
 		TracerProvider: telemetry.TracerProvider,
 		Registry:       registry,
+		Port:           servPort,
+		IpAddr:         servIP,
 		MongoClient:    mongoClient,
 		MemcClient:     memcClient,
 	}
 
-	log.Info().Msg("Starting server...")
 	return srv.Run(ctx)
 }
 
 func main() {
 	if err := observability.Run("profile", run); err != nil {
-		log.Error().Err(err).Str("error.type", observability.ErrorType(err)).Msg("Service stopped")
+		log.Error().Str("event", "service.exit").Str("error.type", observability.ErrorType(err)).Msg("Profile service exited with an error")
 		os.Exit(1)
 	}
 }
