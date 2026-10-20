@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"syscall"
 
 	"github.com/bradfitz/gomemcache/memcache"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -29,6 +30,11 @@ func ErrorType(err error) string {
 	var networkError net.Error
 	if errors.As(err, &networkError) && networkError.Timeout() {
 		return "timeout"
+	}
+	// Socket errors are commonly wrapped by net.OpError and os.SyscallError.
+	// Connection refusal means the dependency is unavailable, not an application bug.
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return "unavailable"
 	}
 	if errors.Is(err, memcache.ErrCacheMiss) {
 		return "cache_miss"

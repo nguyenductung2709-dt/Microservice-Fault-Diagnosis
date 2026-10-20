@@ -2,6 +2,7 @@ package reservation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/reservation/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
+	"github.com/rs/zerolog"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
@@ -25,7 +26,7 @@ import (
 
 const name = "srv-reservation"
 
-// Server implements the user service
+// Server implements the reservation service.
 type Server struct {
 	pb.UnimplementedReservationServer
 
@@ -77,16 +78,16 @@ func (s *Server) Run(ctx context.Context) error {
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
 	if err != nil {
-		log.Fatal().Msgf("failed to listen: %v", err)
+		return fmt.Errorf("listen for reservation RPCs: %w", err)
 	}
-
-	log.Trace().Msgf("In reservation s.IpAddr = %s, port = %d", s.IpAddr, s.Port)
+	defer lis.Close()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("Reservation service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -99,13 +100,42 @@ func (s *Server) Shutdown() {
 
 // MakeReservation checks authoritative counts and saves the whole stay in one
 // MongoDB document. A rejected or failed booking never updates cached counts.
-func (s *Server) MakeReservation(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	result := &pb.Result{HotelId: []string{}}
+func (s *Server) MakeReservation(ctx context.Context, req *pb.Request) (result *pb.Result, err error) {
+	started := time.Now()
+	result = &pb.Result{HotelId: []string{}}
+	event, reason := "booking.failed", "dependency_failed"
+	nightCount := 0
+	defer func() {
+		level := zerolog.InfoLevel
+		if event == "booking.failed" {
+			level = zerolog.ErrorLevel
+		}
+		if err != nil && event == "booking.rejected" {
+			level = zerolog.WarnLevel
+		}
+		logger := observability.Logger(ctx)
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "make_reservation").
+			Str("reason", reason).Int("night_count", nightCount).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if req != nil {
+			entry.Int32("room_count", req.RoomNumber)
+			if len(req.HotelId) == 1 {
+				entry.Str("hotel.id", req.HotelId[0])
+			}
+		}
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Reservation booking decision")
+	}()
 	nights, err := stayNights(req)
 	if err != nil {
+		event, reason = "booking.rejected", "invalid_request"
 		return nil, err
 	}
+	nightCount = len(nights)
 	if len(req.HotelId) != 1 || req.HotelId[0] == "" || req.CustomerName == "" {
+		event, reason = "booking.rejected", "invalid_request"
 		return nil, status.Error(codes.InvalidArgument, "one hotel and a guest name are required")
 	}
 	hotelID := req.HotelId[0]
@@ -113,9 +143,13 @@ func (s *Server) MakeReservation(ctx context.Context, req *pb.Request) (*pb.Resu
 	defer unlock()
 	capacity, counts, err := s.loadInventory(ctx, hotelID, nights, false)
 	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			event, reason = "booking.rejected", "unknown_hotel"
+		}
 		return nil, err
 	}
 	if !roomsAvailable(capacity, counts, req.RoomNumber) {
+		event, reason = "booking.rejected", "insufficient_availability"
 		return result, nil
 	}
 	booking := reservation{HotelId: hotelID, CustomerName: req.CustomerName, InDate: req.InDate, OutDate: req.OutDate, Number: int(req.RoomNumber)}
@@ -125,8 +159,9 @@ func (s *Server) MakeReservation(ctx context.Context, req *pb.Request) (*pb.Resu
 	for i := range counts {
 		counts[i] += int(req.RoomNumber)
 	}
-	s.cacheInventory(hotelID, nights, capacity, counts)
+	s.cacheInventory(ctx, hotelID, nights, capacity, counts)
 	result.HotelId = append(result.HotelId, hotelID)
+	event, reason = "booking.accepted", "reserved"
 	return result, nil
 }
 
@@ -214,10 +249,9 @@ func (s *Server) loadInventory(ctx context.Context, hotelID string, nights []sta
 	cached := map[string]*memcache.Item{}
 	_, cacheUnreliable := s.cacheUnreliable.Load(hotelID)
 	if cache := s.reservationCache(); useCache && cache != nil && !cacheUnreliable {
-		_, span := observability.StartDependency(ctx, "memcached_reservation_inventory_get_multi", "memcached", "memcached-reserve")
+		_, finish := startDependency(ctx, "memcached_reservation_inventory_get_multi", "memcached", "memcached-reserve", hotelID)
 		items, err := cache.GetMulti(keys)
-		observability.RecordError(span, err)
-		span.End()
+		finish(err)
 		if err == nil {
 			cached = items
 		}
@@ -234,7 +268,7 @@ func (s *Server) loadInventory(ctx context.Context, hotelID string, nights []sta
 	if !found {
 		var err error
 		capacity, err = s.reservationStore().capacity(ctx, hotelID)
-		if err == mongo.ErrNoDocuments {
+		if errors.Is(err, mongo.ErrNoDocuments) {
 			return 0, nil, status.Error(codes.NotFound, "unknown hotel")
 		}
 		if err != nil || capacity < 0 {
@@ -264,17 +298,20 @@ func (s *Server) loadInventory(ctx context.Context, hotelID string, nights []sta
 		}
 	}
 	if useCache {
-		s.cacheInventory(hotelID, nights, capacity, counts)
+		s.cacheInventory(ctx, hotelID, nights, capacity, counts)
 	}
 	return capacity, counts, nil
 }
 
-func (s *Server) cacheInventory(hotelID string, nights []stayNight, capacity int, counts []int) {
+func (s *Server) cacheInventory(ctx context.Context, hotelID string, nights []stayNight, capacity int, counts []int) {
 	cache := s.reservationCache()
 	_, unreliable := s.cacheUnreliable.Load(hotelID)
 	if cache == nil || unreliable {
 		return
 	}
+	_, finish := startDependency(ctx, "memcached_reservation_inventory_set", "memcached", "memcached-reserve", hotelID)
+	var writeError error
+	defer func() { finish(writeError) }()
 	items := []*memcache.Item{{Key: s.capacityKey(hotelID), Value: []byte(strconv.Itoa(capacity))}}
 	for i, night := range nights {
 		items = append(items, &memcache.Item{Key: s.nightKey(hotelID, night), Value: []byte(strconv.Itoa(counts[i]))})
@@ -282,7 +319,9 @@ func (s *Server) cacheInventory(hotelID string, nights []stayNight, capacity int
 	for _, item := range items {
 		if err := cache.Set(item); err != nil {
 			s.cacheUnreliable.Store(hotelID, true)
-			log.Debug().Err(err).Msg("Reservation cache unavailable; MongoDB remains authoritative")
+			if writeError == nil {
+				writeError = err
+			}
 		}
 	}
 }

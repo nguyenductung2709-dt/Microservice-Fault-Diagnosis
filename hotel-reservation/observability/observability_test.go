@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -209,6 +210,10 @@ func TestErrorVocabularyAndExpectedMisses(t *testing.T) {
 		{nil, ""}, {fmt.Errorf("wrapped: %w", context.DeadlineExceeded), "timeout"}, {context.Canceled, "canceled"},
 		{status.Error(codes.Unavailable, "offline"), "unavailable"}, {status.Error(codes.Unauthenticated, "bad password"), "unauthenticated"},
 		{mongo.ErrNoDocuments, "not_found"}, {memcache.ErrCacheMiss, "cache_miss"}, {errors.New("unexpected"), "internal"},
+		{syscall.ECONNREFUSED, "unavailable"},
+		{fmt.Errorf("cache dial: %w", &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}), "unavailable"},
+		{&net.OpError{Op: "dial", Net: "tcp", Err: syscall.ETIMEDOUT}, "timeout"},
+		{&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("unexpected socket error")}, "internal"},
 	} {
 		if got := ErrorType(tt.err); got != tt.want {
 			t.Errorf("ErrorType(%v)=%s want %s", tt.err, got, tt.want)
