@@ -2,11 +2,9 @@ package rate
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,12 +14,13 @@ import (
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/rate/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
-	"go.mongodb.org/mongo-driver/bson"
+	"github.com/rs/zerolog"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 )
 
 const name = "srv-rate"
@@ -38,6 +37,8 @@ type Server struct {
 	MongoClient    *mongo.Client
 	Registry       *registry.Client
 	MemcClient     *memcache.Client
+	store          rateStore
+	cache          rateCache
 }
 
 // Run starts the server
@@ -69,14 +70,16 @@ func (s *Server) Run(ctx context.Context) error {
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
 	if err != nil {
-		log.Fatal().Msgf("failed to listen: %v", err)
+		return fmt.Errorf("listen for rate RPCs: %w", err)
 	}
 
+	defer lis.Close()
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("Rate service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -88,100 +91,125 @@ func (s *Server) Shutdown() {
 }
 
 // GetRates gets rates for hotels for specific date range.
-func (s *Server) GetRates(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	res := new(pb.Result)
-
-	ratePlans := make(RatePlans, 0)
-
-	hotelIds := []string{}
-	rateMap := make(map[string]struct{})
-	for _, hotelID := range req.HotelIds {
-		hotelIds = append(hotelIds, hotelID)
-		rateMap[hotelID] = struct{}{}
-	}
-	// first check memcached(get-multi)
-	_, memSpan := observability.StartDependency(ctx, "memcached_get_multi_rate", "memcached", "memcached-rate")
-
-	resMap, err := s.MemcClient.GetMulti(hotelIds)
-	observability.RecordError(memSpan, err)
-	memSpan.End()
-
-	var wg sync.WaitGroup
-	var mutex sync.Mutex
-	if err != nil && err != memcache.ErrCacheMiss {
-		log.Panic().Msgf("Memmcached error while trying to get hotel [id: %v]= %s", hotelIds, err)
-	} else {
-		for hotelId, item := range resMap {
-			rateStrs := strings.Split(string(item.Value), "\n")
-			log.Trace().Msgf("memc hit, hotelId = %s,rate strings: %v", hotelId, rateStrs)
-
-			for _, rateStr := range rateStrs {
-				if len(rateStr) != 0 {
-					rateP := new(pb.RatePlan)
-					json.Unmarshal([]byte(rateStr), rateP)
-					// Older cache entries may contain the whole inventory. A cache
-					// key must only contribute plans for its own requested hotel.
-					if rateP.HotelId != hotelId {
-						continue
-					}
-					ratePlans = append(ratePlans, rateP)
-				}
+func (s *Server) GetRates(ctx context.Context, req *pb.Request) (result *pb.Result, err error) {
+	started := time.Now()
+	requested, hits, misses, invalid, writeFailures := 0, 0, 0, 0, 0
+	fallback := false
+	defer func() {
+		level, event, outcome := zerolog.InfoLevel, "rate.lookup.completed", "success"
+		matched, plans := 0, 0
+		if result != nil {
+			plans = len(result.RatePlans)
+			ids := make(map[string]struct{})
+			for _, plan := range result.RatePlans {
+				ids[plan.HotelId] = struct{}{}
 			}
-
-			delete(rateMap, hotelId)
+			matched = len(ids)
 		}
-
-		wg.Add(len(rateMap))
-		for hotelId := range rateMap {
-			go func(id string) {
-				log.Trace().Msgf("memc miss, hotelId = %s", id)
-				log.Trace().Msg("memcached miss, set up mongo connection")
-
-				mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_rate", "mongodb", "mongodb-rate")
-
-				// memcached miss, set up mongo connection
-				collection := s.MongoClient.Database("rate-db").Collection("inventory")
-				curr, err := collection.Find(mongoCtx, bson.M{"hotelId": id})
-				if err != nil {
-					log.Error().Err(err).Msg("Failed get rate data")
-				}
-
-				tmpRatePlans := make(RatePlans, 0)
-				err = curr.All(mongoCtx, &tmpRatePlans)
-				if err != nil {
-					log.Error().Err(err).Msg("Failed get rate data")
-				}
-
-				observability.RecordError(mongoSpan, err)
-				mongoSpan.End()
-
-				memcStr := ""
-				if err != nil {
-					log.Panic().Err(err).Msgf("Tried to find hotelId [%v]", id)
-				} else {
-					for _, r := range tmpRatePlans {
-						mutex.Lock()
-						ratePlans = append(ratePlans, r)
-						mutex.Unlock()
-						rateJson, err := json.Marshal(r)
-						if err != nil {
-							log.Error().Msgf("Failed to marshal plan [Code: %v] with error: %s", r.Code, err)
-						}
-						memcStr = memcStr + string(rateJson) + "\n"
-					}
-				}
-				go s.MemcClient.Set(&memcache.Item{Key: id, Value: []byte(memcStr)})
-
-				defer wg.Done()
-			}(hotelId)
+		if plans == 0 {
+			outcome = "empty"
+		}
+		if err != nil {
+			level, event, outcome = zerolog.ErrorLevel, "rate.lookup.failed", "error"
+			if status.Code(err) == codes.InvalidArgument {
+				level, outcome = zerolog.WarnLevel, "rejected"
+			}
+			if status.Code(err) == codes.Canceled {
+				level, outcome = zerolog.InfoLevel, "canceled"
+			}
+		}
+		logger := observability.Logger(ctx)
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "get_rates").Str("outcome", outcome).
+			Int("requested_hotel_count", requested).Int("matched_hotel_count", matched).Int("returned_rate_plan_count", plans).
+			Int("cache_hit_hotel_count", hits).Int("cache_miss_hotel_count", misses).Int("invalid_cache_entry_count", invalid).
+			Int("cache_write_failure_count", writeFailures).Bool("cache_fallback", fallback).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Rate lookup outcome")
+	}()
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "rate request is required")
+	}
+	keys := make([]string, 0, len(req.HotelIds))
+	seen := make(map[string]bool)
+	for _, id := range req.HotelIds {
+		if id == "" {
+			return nil, status.Error(codes.InvalidArgument, "hotel identifiers must not be empty")
+		}
+		if !seen[id] {
+			seen[id] = true
+			keys = append(keys, id)
 		}
 	}
-	wg.Wait()
-
-	sort.Sort(ratePlans)
-	res.RatePlans = ratePlans
-
-	return res, nil
+	requested = len(keys)
+	plans := make(RatePlans, 0)
+	if len(keys) == 0 {
+		return &pb.Result{RatePlans: plans}, nil
+	}
+	cache := s.rateCache()
+	cached, readFailed := readCachedRates(ctx, cache, keys)
+	fallback = readFailed
+	missing := make([]string, 0, len(keys))
+	for _, id := range keys {
+		item := cached[id]
+		if item != nil {
+			rows, valid := decodeCachedRates(id, item.Value)
+			if valid {
+				hits++
+				plans = append(plans, rows...)
+				continue
+			}
+			invalid++
+		}
+		missing = append(missing, id)
+	}
+	misses = len(missing)
+	if invalid > 0 {
+		fallback = true
+		logger := observability.Logger(ctx)
+		logger.Warn().Str("event", "cache.entries.invalid").Str("operation", "decode_rate_cache").Str("dependency.name", "memcached-rate").
+			Int("invalid_cache_entry_count", invalid).Bool("fallback", true).Msg("Invalid rate cache entries; reading MongoDB")
+	}
+	type lookup struct {
+		plans       RatePlans
+		err         error
+		writeFailed bool
+	}
+	results := make([]lookup, len(missing))
+	var workers sync.WaitGroup
+	for i, id := range missing {
+		workers.Add(1)
+		go func(i int, id string) {
+			defer workers.Done()
+			rows, err := s.loadRates(ctx, id)
+			results[i] = lookup{plans: rows, err: err}
+			if err == nil {
+				results[i].writeFailed = !writeCachedRates(ctx, cache, id, rows)
+			}
+		}(i, id)
+	}
+	workers.Wait()
+	var firstError error
+	for _, row := range results {
+		if row.writeFailed {
+			writeFailures++
+			fallback = true
+		}
+		if row.err != nil {
+			if firstError == nil {
+				firstError = row.err
+			}
+			continue
+		}
+		plans = append(plans, row.plans...)
+	}
+	if firstError != nil {
+		return nil, rateRPCError(firstError)
+	}
+	sort.Sort(plans)
+	return &pb.Result{RatePlans: plans}, nil
 }
 
 type RatePlans []*pb.RatePlan

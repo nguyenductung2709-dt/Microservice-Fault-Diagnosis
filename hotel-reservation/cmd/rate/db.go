@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -26,8 +28,8 @@ type RatePlan struct {
 	RoomType *RoomType `bson:"roomType"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
-	log.Info().Msg("Generating test data...")
+func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(), error) {
+	logger := observability.Logger(ctx)
 
 	newRatePlans := []interface{}{
 		RatePlan{
@@ -120,25 +122,38 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	}
 
 	uri := fmt.Sprintf("mongodb://%s", url)
-	log.Info().Msgf("Attempting connection to %v", uri)
-
-	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
 	if err != nil {
-		log.Panic().Msg(err.Error())
+		return nil, nil, fmt.Errorf("initialize rate database client: %w", err)
 	}
-	log.Info().Msg("Successfully connected to MongoDB")
-
-	collection := client.Database("rate-db").Collection("inventory")
-	_, err = collection.InsertMany(context.TODO(), newRatePlans)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into rate DB")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			log.Fatal().Msg(err.Error())
+	logger.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "mongodb-rate").Msg("Rate database client initialized")
+	closeClient := func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := client.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("dependency.name", "mongodb-rate").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect rate database client")
 		}
 	}
+	seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	seedCtx, span := observability.StartDependency(seedCtx, "mongodb_rate_seed", "mongodb", "mongodb-rate")
+	defer span.End()
+	started := time.Now()
+	collection := client.Database("rate-db").Collection("inventory")
+	// A restart must not add another copy of the same seeded rate plan.
+	for _, item := range newRatePlans {
+		plan := item.(RatePlan)
+		filter := bson.M{"hotelId": plan.HotelId, "code": plan.Code, "inDate": plan.InDate, "outDate": plan.OutDate}
+		_, err := collection.UpdateOne(seedCtx, filter, bson.M{"$setOnInsert": plan}, options.Update().SetUpsert(true))
+		if err != nil {
+			observability.RecordError(span, err)
+			dependencyLogger := observability.Logger(seedCtx)
+			dependencyLogger.Error().Str("event", "dependency.failed").Str("operation", "mongodb_rate_seed").Str("dependency.name", "mongodb-rate").
+				Str("error.type", observability.ErrorType(err)).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not seed rate data")
+			closeClient()
+			return nil, nil, fmt.Errorf("seed rate data: %w", err)
+		}
+	}
+	logger.Info().Str("event", "database.seed.completed").Str("dependency.name", "mongodb-rate").Int("seed_record_count", len(newRatePlans)).Msg("Rate seed data is ready")
+	return client, closeClient, nil
 }
