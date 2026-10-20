@@ -1,0 +1,39 @@
+# Operating system files
+.DS_Store
+._*
+Thumbs.db
+
+# Local editor settings and temporary files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local environment configuration (keep templates)
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.*.example
+!.env.*.sample
+
+# Go build outputs and test artifacts
+/hotel-reservation/bin/
+*.exe
+*.test
+*.prof
+coverage.out
+coverage.html
+go.work
+go.work.sum
+
+# Runtime logs
+*.log
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
