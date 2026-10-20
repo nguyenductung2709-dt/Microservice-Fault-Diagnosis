@@ -31,6 +31,31 @@ Supported actions:
 ##### Docker-compose
 Start docker containers by running `docker compose up -d`. All images will be pulled from Docker Hub. In order to run `docker compose` with images built from the `Dockerfile`, run `docker compose up -d --build`.
 
+The frontend is available at http://localhost:5001. The host port defaults to 5001 to avoid conflicts with local services on port 5000. To choose another host port, run `HOTEL_HTTP_PORT=5002 docker compose up -d --build`. The frontend continues to listen on port 5000 inside Docker; use the chosen host port for local API requests and workload generation.
+
+The map uses Leaflet with OpenStreetMap tiles and requires no API key. Your browser needs internet access to load Leaflet and the map tiles. Static frontend files are embedded in the Go executable, so rebuild the image after changing them.
+
+The frontend supports searching by location, dates, and room count; recommendations by distance, rating, or price; hotel details; sign-in; reservations; guest reviews; and nearby restaurants, museums, and cinemas. Choose **Explore stay** on a hotel card or map marker to open its details and booking form. Recommendations do not guarantee availability; reservations check room capacity for the selected stay.
+
+For the bundled sample data, start with April 9–10, 2015. In the sign-in dialog, **Use the demo account** fills in `Cornell_30` / `0000000000`; then select **Sign in**. Credentials are kept in browser memory only and are submitted in POST forms. Reloading the page signs you out. The username reflects the existing seed code's hexadecimal formatting.
+
+Reviews show the content available in the backend. Nearby places show IDs because the attractions RPC returns only IDs. Empty results are expected for hotels or attraction categories without sample data. Booking confirmations create records in the application's MongoDB volume; the frontend does not add payment or cancellation features.
+
+Reservation availability requires enough rooms on every night between check-in and check-out (check-out is excluded). Bookings check MongoDB counts, save the whole stay in one document, and then update Memcached. Existing nightly booking documents remain supported. Missing or unavailable cache entries fall back to MongoDB, and a restarted service uses a fresh cache namespace. Reservation sample data is seeded only when missing, so restarting does not add another sample booking. Existing records are preserved.
+
+The reservation service uses per-hotel locks for the supplied single-replica deployment. Multiple reservation replicas would require database-level coordination before scaling; process-local locks do not coordinate separate replicas.
+
+Run reservation and frontend regression tests with `go test -race -mod=vendor ./services/reservation ./services/frontend`. To exercise real MongoDB and Memcached after building the image, run:
+
+```bash
+docker compose run --rm --no-deps --entrypoint go \
+  -e RESERVATION_TEST_MONGO_ADDR=mongodb-reservation:27017 \
+  -e RESERVATION_TEST_MEMC_ADDR=memcached-reserve:11211 \
+  frontend test -mod=vendor ./services/reservation -run TestMongoInventoryIntegration -count=1 -v
+```
+
+The integration test creates and removes its own temporary database and uses separate cache keys, preserving application bookings and caches.
+
 The workload itself can be configured using optional enviroment variables. The available configuration items are:
 
 - TLS: Environment variable TLS controls the TLS enablement of gRPC and HTTP communications of the microservices in hotelReservation.
@@ -40,13 +65,17 @@ The workload itself can be configured using optional enviroment variables. The a
 
 - GC: Environment variable GC controls the garbage collection target percentage of Golang runtime. The default value is 100. See [golang doc](https://pkg.go.dev/runtime/debug#SetGCPercent) for details.
 
-- JAEGER_SAMPLE_RATIO: Environment variable JAEGER_SAMPLE_RATIO controls the ratio of requests to be traced Jaeger. Default is 0.01(1%).
+- JAEGER_SAMPLE_RATIO: Controls the fraction of requests traced. Docker Compose defaults to `1` (100%) for local exploration. Use `JAEGER_SAMPLE_RATIO=0.01 docker compose up -d` for 1% sampling. Executables run outside Compose retain their 1% default.
+
+- JAEGER_ENDPOINT: Docker Compose sends traces directly to `http://jaeger:14268/api/traces` using Jaeger's HTTP collector. This avoids depending on the retired UDP agent. Override this environment variable to use a different compatible collector.
 
 - MEMC_TIMEOUT: Environment variable MEMC_TIMEOUT controls the timeout value in seconds when communicating with memcached. Default is 2 seconds. We may need to increase this value in case of very high work loads.
 
 - LOG_LEVEL: Environment variable LOG_LEVEL controls the log verbosity. Valid values are: ERROR, WARNING, INFO, TRACE, DEBUG. Default value is INFO.
 
 Users may run `docker compose logs <service>` to check the corresponding configurations.
+
+Open http://localhost:16686 to view traces. Make a request in the frontend, refresh Jaeger, select **frontend** under **Service**, and choose **Find Traces**. A hotel search spans frontend, search, geo, rate, reservation, and profile. Other services appear after requests that use them. Traces are stored in memory in this configuration and are lost when Jaeger restarts.
 
 ##### Openshift
 Read the Readme file in Openshift directory.

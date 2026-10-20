@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/dialer"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
@@ -130,26 +131,18 @@ func (s *Server) initSearchClient(name string) error {
 }
 
 func (s *Server) initReviewClient(name string) error {
-	conn, err := dialer.Dial(
-		name,
-		dialer.WithTracer(s.Tracer),
-		dialer.WithBalancer(s.Registry.Client),
-	)
+	conn, err := s.getGprcConn(name)
 	if err != nil {
-		return fmt.Errorf("dialer error: %v", err)
+		return err
 	}
 	s.reviewClient = review.NewReviewClient(conn)
 	return nil
 }
 
 func (s *Server) initAttractionsClient(name string) error {
-	conn, err := dialer.Dial(
-		name,
-		dialer.WithTracer(s.Tracer),
-		dialer.WithBalancer(s.Registry.Client),
-	)
+	conn, err := s.getGprcConn(name)
 	if err != nil {
-		return fmt.Errorf("dialer error: %v", err)
+		return err
 	}
 	s.attractionsClient = attractions.NewAttractionsClient(conn)
 	return nil
@@ -222,6 +215,19 @@ func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !validStay(inDate, outDate) {
+		http.Error(w, "Choose valid dates with check-out after check-in (maximum 365 nights).", http.StatusBadRequest)
+		return
+	}
+	rooms := 1
+	if number := r.URL.Query().Get("number"); number != "" {
+		var err error
+		rooms, err = strconv.Atoi(number)
+		if err != nil || rooms < 1 || rooms > 1000 {
+			http.Error(w, "Choose between 1 and 1000 rooms.", http.StatusBadRequest)
+			return
+		}
+	}
 	// lan/lon from query params
 	sLat, sLon := r.URL.Query().Get("lat"), r.URL.Query().Get("lon")
 	if sLat == "" || sLon == "" {
@@ -265,7 +271,7 @@ func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 		HotelId:      searchResp.HotelIds,
 		InDate:       inDate,
 		OutDate:      outDate,
-		RoomNumber:   1,
+		RoomNumber:   int32(rooms),
 	})
 	if err != nil {
 		log.Error().Msg("SearchHandler CheckAvailability failed")
@@ -289,7 +295,7 @@ func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 
 	log.Trace().Msg("searchHandler gets profileResp")
 
-	json.NewEncoder(w).Encode(geoJSONResponse(profileResp.Hotels))
+	writeJSON(w, geoJSONResponse(profileResp.Hotels))
 }
 
 func (s *Server) recommendHandler(w http.ResponseWriter, r *http.Request) {
@@ -339,328 +345,148 @@ func (s *Server) recommendHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	json.NewEncoder(w).Encode(geoJSONResponse(profileResp.Hotels))
+	writeJSON(w, geoJSONResponse(profileResp.Hotels))
+}
+
+// authenticate accepts both benchmark query parameters and browser POST forms.
+func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
+	username, password := r.FormValue("username"), r.FormValue("password")
+	if username == "" || password == "" {
+		http.Error(w, "Please sign in to continue.", http.StatusUnauthorized)
+		return false
+	}
+	result, err := s.userClient.CheckUser(r.Context(), &user.Request{Username: username, Password: password})
+	if err != nil {
+		http.Error(w, "Unable to check credentials. Please try again.", http.StatusBadGateway)
+		return false
+	}
+	if !result.Correct {
+		http.Error(w, "Incorrect username or password.", http.StatusUnauthorized)
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, data interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(data)
 }
 
 func (s *Server) reviewHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ctx := r.Context()
-
-	username, password := r.URL.Query().Get("username"), r.URL.Query().Get("password")
-	if username == "" || password == "" {
-		http.Error(w, "Please specify username and password", http.StatusBadRequest)
+	if !s.authenticate(w, r) {
 		return
 	}
-
-	// Check username and password
-	recResp, err := s.userClient.CheckUser(ctx, &user.Request{
-		Username: username,
-		Password: password,
-	})
+	hotelID := r.FormValue("hotelId")
+	if hotelID == "" {
+		http.Error(w, "Please select a hotel.", http.StatusBadRequest)
+		return
+	}
+	result, err := s.reviewClient.GetReviews(r.Context(), &review.Request{HotelId: hotelID})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Unable to load reviews. Please try again.", http.StatusBadGateway)
 		return
 	}
-
-	str := "Logged-in successfully!"
-	if recResp.Correct == false {
-		str = "Failed. Please check your username and password. "
+	// Return an empty array rather than null when a hotel has no reviews.
+	reviews := result.Reviews
+	if reviews == nil {
+		reviews = []*review.ReviewComm{}
 	}
-
-	hotelId := r.URL.Query().Get("hotelId")
-	if hotelId == "" {
-		http.Error(w, "Please specify hotelId params", http.StatusBadRequest)
-		return
-	}
-
-	revInput := review.Request{HotelId: hotelId}
-
-	revResp, err := s.reviewClient.GetReviews(ctx, &revInput)
-
-	str = "Have reviews = " + strconv.Itoa(len(revResp.Reviews))
-	if len(revResp.Reviews) == 0 {
-		str = "Failed. No Reviews. "
-	}
-
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	res := map[string]interface{}{
-		"message": str,
-	}
-
-	json.NewEncoder(w).Encode(res)
+	writeJSON(w, map[string]interface{}{"message": fmt.Sprintf("Have reviews = %d", len(reviews)), "reviews": reviews})
 }
 
 func (s *Server) restaurantHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ctx := r.Context()
-
-	username, password := r.URL.Query().Get("username"), r.URL.Query().Get("password")
-	if username == "" || password == "" {
-		http.Error(w, "Please specify username and password", http.StatusBadRequest)
-		return
-	}
-
-	// Check username and password
-	recResp, err := s.userClient.CheckUser(ctx, &user.Request{
-		Username: username,
-		Password: password,
-	})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	str := "Logged-in successfully!"
-	if recResp.Correct == false {
-		str = "Failed. Please check your username and password. "
-	}
-
-	hotelId := r.URL.Query().Get("hotelId")
-	if hotelId == "" {
-		http.Error(w, "Please specify hotelId params", http.StatusBadRequest)
-		return
-	}
-
-	revInput := attractions.Request{HotelId: hotelId}
-
-	revResp, err := s.attractionsClient.NearbyRest(ctx, &revInput)
-
-	str = "Have restaurants = " + strconv.Itoa(len(revResp.AttractionIds))
-	if len(revResp.AttractionIds) == 0 {
-		str = "Failed. No Restaurants. "
-	}
-
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	res := map[string]interface{}{
-		"message": str,
-	}
-
-	json.NewEncoder(w).Encode(res)
+	s.attractionHandler(w, r, "restaurants")
 }
 
 func (s *Server) museumHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ctx := r.Context()
-
-	username, password := r.URL.Query().Get("username"), r.URL.Query().Get("password")
-	if username == "" || password == "" {
-		http.Error(w, "Please specify username and password", http.StatusBadRequest)
-		return
-	}
-
-	// Check username and password
-	recResp, err := s.userClient.CheckUser(ctx, &user.Request{
-		Username: username,
-		Password: password,
-	})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	str := "Logged-in successfully!"
-	if recResp.Correct == false {
-		str = "Failed. Please check your username and password. "
-	}
-
-	hotelId := r.URL.Query().Get("hotelId")
-	if hotelId == "" {
-		http.Error(w, "Please specify hotelId params", http.StatusBadRequest)
-		return
-	}
-
-	revInput := attractions.Request{HotelId: hotelId}
-
-	revResp, err := s.attractionsClient.NearbyMus(ctx, &revInput)
-
-	str = "Have museums = " + strconv.Itoa(len(revResp.AttractionIds))
-	if len(revResp.AttractionIds) == 0 {
-		str = "Failed. No Museums. "
-	}
-
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	res := map[string]interface{}{
-		"message": str,
-	}
-
-	json.NewEncoder(w).Encode(res)
+	s.attractionHandler(w, r, "museums")
 }
 
 func (s *Server) cinemaHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ctx := r.Context()
+	s.attractionHandler(w, r, "cinemas")
+}
 
-	username, password := r.URL.Query().Get("username"), r.URL.Query().Get("password")
-	if username == "" || password == "" {
-		http.Error(w, "Please specify username and password", http.StatusBadRequest)
+func (s *Server) attractionHandler(w http.ResponseWriter, r *http.Request, kind string) {
+	if !s.authenticate(w, r) {
 		return
 	}
-
-	// Check username and password
-	recResp, err := s.userClient.CheckUser(ctx, &user.Request{
-		Username: username,
-		Password: password,
-	})
+	hotelID := r.FormValue("hotelId")
+	if hotelID == "" {
+		http.Error(w, "Please select a hotel.", http.StatusBadRequest)
+		return
+	}
+	request := &attractions.Request{HotelId: hotelID}
+	var result *attractions.Result
+	var err error
+	switch kind {
+	case "restaurants":
+		result, err = s.attractionsClient.NearbyRest(r.Context(), request)
+	case "museums":
+		result, err = s.attractionsClient.NearbyMus(r.Context(), request)
+	case "cinemas":
+		result, err = s.attractionsClient.NearbyCinema(r.Context(), request)
+	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Unable to load nearby places. Please try again.", http.StatusBadGateway)
 		return
 	}
-
-	str := "Logged-in successfully!"
-	if recResp.Correct == false {
-		str = "Failed. Please check your username and password. "
+	ids := result.AttractionIds
+	if ids == nil {
+		ids = []string{}
 	}
-
-	hotelId := r.URL.Query().Get("hotelId")
-	if hotelId == "" {
-		http.Error(w, "Please specify hotelId params", http.StatusBadRequest)
-		return
-	}
-
-	revInput := attractions.Request{HotelId: hotelId}
-
-	revResp, err := s.attractionsClient.NearbyCinema(ctx, &revInput)
-
-	str = "Have cinemas = " + strconv.Itoa(len(revResp.AttractionIds))
-	if len(revResp.AttractionIds) == 0 {
-		str = "Failed. No Cinemas. "
-	}
-
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	res := map[string]interface{}{
-		"message": str,
-	}
-
-	json.NewEncoder(w).Encode(res)
+	writeJSON(w, map[string]interface{}{"message": fmt.Sprintf("Have %s = %d", kind, len(ids)), "attractionIds": ids})
 }
 
 func (s *Server) userHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ctx := r.Context()
-
-	username, password := r.URL.Query().Get("username"), r.URL.Query().Get("password")
-	if username == "" || password == "" {
-		http.Error(w, "Please specify username and password", http.StatusBadRequest)
+	if !s.authenticate(w, r) {
 		return
 	}
-
-	// Check username and password
-	recResp, err := s.userClient.CheckUser(ctx, &user.Request{
-		Username: username,
-		Password: password,
-	})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	str := "Login successfully!"
-	if recResp.Correct == false {
-		str = "Failed. Please check your username and password. "
-	}
-
-	res := map[string]interface{}{
-		"message": str,
-	}
-
-	json.NewEncoder(w).Encode(res)
+	writeJSON(w, map[string]interface{}{"message": "Login successfully!", "success": true})
 }
 
 func (s *Server) reservationHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	ctx := r.Context()
-
-	inDate, outDate := r.URL.Query().Get("inDate"), r.URL.Query().Get("outDate")
-	if inDate == "" || outDate == "" {
-		http.Error(w, "Please specify inDate/outDate params", http.StatusBadRequest)
+	inDate, outDate := r.FormValue("inDate"), r.FormValue("outDate")
+	if !validStay(inDate, outDate) {
+		http.Error(w, "Choose valid dates with check-out after check-in (maximum 365 nights).", http.StatusBadRequest)
 		return
 	}
-
-	if !checkDataFormat(inDate) || !checkDataFormat(outDate) {
-		http.Error(w, "Please check inDate/outDate format (YYYY-MM-DD)", http.StatusBadRequest)
+	hotelID, customerName := r.FormValue("hotelId"), r.FormValue("customerName")
+	if hotelID == "" || customerName == "" {
+		http.Error(w, "Please provide a hotel and guest name.", http.StatusBadRequest)
 		return
 	}
-
-	hotelId := r.URL.Query().Get("hotelId")
-	if hotelId == "" {
-		http.Error(w, "Please specify hotelId params", http.StatusBadRequest)
+	rooms, err := strconv.Atoi(r.FormValue("number"))
+	if err != nil || rooms < 1 || rooms > 1000 {
+		http.Error(w, "Choose between 1 and 1000 rooms.", http.StatusBadRequest)
 		return
 	}
-
-	customerName := r.URL.Query().Get("customerName")
-	if customerName == "" {
-		http.Error(w, "Please specify customerName params", http.StatusBadRequest)
+	if !s.authenticate(w, r) {
 		return
 	}
-
-	username, password := r.URL.Query().Get("username"), r.URL.Query().Get("password")
-	if username == "" || password == "" {
-		http.Error(w, "Please specify username and password", http.StatusBadRequest)
-		return
-	}
-
-	numberOfRoom := 0
-	num := r.URL.Query().Get("number")
-	if num != "" {
-		numberOfRoom, _ = strconv.Atoi(num)
-	}
-
-	// Check username and password
-	recResp, err := s.userClient.CheckUser(ctx, &user.Request{
-		Username: username,
-		Password: password,
+	result, err := s.reservationClient.MakeReservation(r.Context(), &reservation.Request{
+		CustomerName: customerName, HotelId: []string{hotelID}, InDate: inDate, OutDate: outDate, RoomNumber: int32(rooms),
 	})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Unable to confirm your booking. Please check availability before trying again.", http.StatusBadGateway)
 		return
 	}
-
-	str := "Reserve successfully!"
-	if recResp.Correct == false {
-		str = "Failed. Please check your username and password. "
-	}
-
-	// Make reservation
-	resResp, err := s.reservationClient.MakeReservation(ctx, &reservation.Request{
-		CustomerName: customerName,
-		HotelId:      []string{hotelId},
-		InDate:       inDate,
-		OutDate:      outDate,
-		RoomNumber:   int32(numberOfRoom),
-	})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if len(result.HotelId) == 0 {
+		http.Error(w, "Not enough rooms are available for these dates.", http.StatusConflict)
 		return
 	}
-	if len(resResp.HotelId) == 0 {
-		str = "Failed. Already reserved. "
-	}
-
-	res := map[string]interface{}{
-		"message": str,
-	}
-
-	json.NewEncoder(w).Encode(res)
+	writeJSON(w, map[string]interface{}{"message": "Reserve successfully!", "success": true, "hotelId": hotelID, "inDate": inDate, "outDate": outDate, "number": rooms})
 }
 
-// return a geoJSON response that allows google map to plot points directly on map
-// https://developers.google.com/maps/documentation/javascript/datalayer#sample_geojson
+func validStay(inDate, outDate string) bool {
+	in, err := time.Parse("2006-01-02", inDate)
+	if err != nil {
+		return false
+	}
+	out, err := time.Parse("2006-01-02", outDate)
+	return err == nil && out.After(in) && out.Sub(in) <= 365*24*time.Hour
+}
+
+// geoJSONResponse supplies map geometry and hotel details to browser clients.
 func geoJSONResponse(hs []*profile.Hotel) map[string]interface{} {
 	fs := []interface{}{}
 
@@ -668,9 +494,11 @@ func geoJSONResponse(hs []*profile.Hotel) map[string]interface{} {
 		fs = append(fs, map[string]interface{}{
 			"type": "Feature",
 			"id":   h.Id,
-			"properties": map[string]string{
+			"properties": map[string]interface{}{
 				"name":         h.Name,
 				"phone_number": h.PhoneNumber,
+				"description":  h.Description,
+				"address":      h.Address,
 			},
 			"geometry": map[string]interface{}{
 				"type": "Point",
@@ -686,22 +514,4 @@ func geoJSONResponse(hs []*profile.Hotel) map[string]interface{} {
 		"type":     "FeatureCollection",
 		"features": fs,
 	}
-}
-
-func checkDataFormat(date string) bool {
-	if len(date) != 10 {
-		return false
-	}
-	for i := 0; i < 10; i++ {
-		if i == 4 || i == 7 {
-			if date[i] != '-' {
-				return false
-			}
-		} else {
-			if date[i] < '0' || date[i] > '9' {
-				return false
-			}
-		}
-	}
-	return true
 }

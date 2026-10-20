@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/rs/zerolog/log"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -26,11 +27,11 @@ type Number struct {
 func initializeDatabase(url string) (*mongo.Client, func()) {
 	log.Info().Msg("Generating test data...")
 
-	newReservations := []interface{}{
+	newReservations := []Reservation{
 		Reservation{"4", "Alice", "2015-04-09", "2015-04-10", 1},
 	}
 
-	newNumbers := []interface{}{
+	newNumbers := []Number{
 		Number{"1", 200},
 		Number{"2", 200},
 		Number{"3", 200},
@@ -66,14 +67,19 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	resCollection := database.Collection("reservation")
 	numCollection := database.Collection("number")
 
-	_, err = resCollection.InsertMany(context.TODO(), newReservations)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
+	// Seed only missing records: restarting must not consume another room for
+	// the sample guest or create duplicate capacity documents.
+	for _, booking := range newReservations {
+		_, err = resCollection.UpdateOne(context.TODO(), booking, bson.M{"$setOnInsert": booking}, options.Update().SetUpsert(true))
+		if err != nil {
+			log.Fatal().Msg(err.Error())
+		}
 	}
-
-	_, err = numCollection.InsertMany(context.TODO(), newNumbers)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
+	for _, capacity := range newNumbers {
+		_, err = numCollection.UpdateOne(context.TODO(), bson.M{"hotelId": capacity.HotelId}, bson.M{"$setOnInsert": capacity}, options.Update().SetUpsert(true))
+		if err != nil {
+			log.Fatal().Msg(err.Error())
+		}
 	}
 	log.Info().Msg("Successfully inserted test data into reservation DB")
 

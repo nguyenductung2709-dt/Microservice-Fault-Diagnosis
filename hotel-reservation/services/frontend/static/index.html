@@ -1,42 +1,64 @@
 <!DOCTYPE html>
-<html dir="ltr">
+<html lang="en">
 <head>
-    <meta charset="utf-8">
-    <title>Go Microservices Example</title>
-    <link rel="stylesheet" href="/stylesheets/main.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>Stay — Find your San Francisco</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="/stylesheets/main.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+  <script src="/app.js" defer></script>
 </head>
 <body>
-    <div id="map"></div>
-    <script>
-        var points = {};
-        points['San Francisco'] = [37.7879, -122.4075]
-        points['Los Angeles'] = [37.7879, -122.4075]
-
-        function initMap() {
-            var infowindow = new google.maps.InfoWindow();
-
-            var map = new google.maps.Map(document.getElementById('map'), {
-                zoom: 13,
-                center: new google.maps.LatLng(
-                    points['San Francisco'][0], 
-                    points['San Francisco'][1]
-                )
-            });
-
-            google.maps.event.addListener(map, 'click', function () {
-                infowindow.close();
-            });
-
-            map.data.addListener('click', function (event) {
-                infowindow.setContent(event.feature.getProperty('name') + "<br>" + event.feature.getProperty('phone_number'));
-                infowindow.setPosition(event.latLng);
-                infowindow.setOptions({ pixelOffset: new google.maps.Size(0, -34) });
-                infowindow.open(map);
-            });
-
-            map.data.loadGeoJson('/hotels?inDate=2015-04-09&outDate=2015-04-10&lat=37.7749&lon=-122.4194');
-        }
-    </script>
-    <script type="text/javascript" src="http://maps.google.com/maps/api/js?sensor=false&callback=initMap" async defer></script>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Stay home"><span class="brand-mark">s.</span> stay<span class="brand-dot">.</span></a>
+    <span class="destination"><span class="pin">⌖</span> San Francisco, California</span>
+    <div class="account"><span id="account-name" hidden></span><button id="login-button" class="button button-outline">Sign in <span aria-hidden="true">↗</span></button><button id="logout-button" class="text-button" hidden>Sign out</button></div>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow">A LITTLE CHANGE OF SCENERY</p><h1 id="page-title">Find your kind of <em>stay.</em></h1><p class="intro-copy">From a weekend in the city to somewhere worth slowing down.</p></div>
+      <div class="collection-note"><span class="status-dot"></span> THE SAN FRANCISCO COLLECTION<span>Sample stays · April 2015</span></div>
+    </section>
+    <form id="search-form" class="search-bar">
+      <label class="destination-field">WHERE TO?<select id="location"><option value="downtown">San Francisco · Downtown</option><option value="union">Union Square</option><option value="waterfront">Embarcadero</option><option value="custom">Custom coordinates</option></select></label>
+      <label>CHECK-IN<input id="check-in" type="date" value="2015-04-09" required></label>
+      <label>CHECK-OUT<input id="check-out" type="date" value="2015-04-10" required></label>
+      <label class="rooms-field">ROOMS<input id="rooms" type="number" min="1" max="1000" value="1" required></label>
+      <button type="submit" class="button button-primary" id="search-button">Find a stay <span aria-hidden="true">↗</span></button>
+    </form>
+    <div id="custom-location" class="coordinates" hidden><label>Latitude<input id="latitude" type="number" min="-90" max="90" step="any" value="37.7749"></label><label>Longitude<input id="longitude" type="number" min="-180" max="180" step="any" value="-122.4194"></label></div>
+    <div id="search-message" class="notice" role="status" hidden></div>
+    <section class="explore" aria-label="Explore hotels">
+      <div class="results-column">
+        <div class="results-toolbar"><div class="mode-tabs" role="group" aria-label="Find hotels"><button id="search-mode" class="mode-tab active" aria-pressed="true">Available stays</button><button id="recommend-mode" class="mode-tab" aria-pressed="false">Recommended</button></div><label id="recommend-controls" class="recommend-controls" hidden>BASED ON<select id="recommendation"><option value="dis">Closest to you</option><option value="rate">Highest rated</option><option value="price">Lowest price</option></select></label></div>
+        <div class="results-heading"><h2 id="results-title">Places to settle in</h2><span id="results-count" aria-live="polite">Finding stays…</span></div>
+        <p id="recommend-note" class="muted" hidden>Recommendations are suggestions. Room availability is checked when you book.</p>
+        <div id="hotel-list" class="hotel-list" aria-live="polite" aria-busy="true"></div>
+      </div>
+      <aside class="map-column" aria-label="Hotel locations"><div class="map-shell"><div id="map"></div><div class="map-caption"><span class="status-dot"></span> A good place to start exploring</div></div><p class="map-hint">Select a hotel on the map or in the list to explore your stay.</p></aside>
+    </section>
+    <footer>Made for a little exploring.<span>Hotel Reservation · Demo collection</span></footer>
+  </main>
+  <dialog id="login-dialog" class="login-dialog" aria-labelledby="login-title">
+    <button class="close-button" data-close="login-dialog" aria-label="Close sign in">×</button>
+    <p class="eyebrow">WELCOME BACK</p><h2 id="login-title">Make yourself at home.</h2><p class="muted">Sign in to book a stay, read reviews, and discover nearby places.</p>
+    <form id="login-form" class="stack-form"><label>Username<input id="username" name="username" autocomplete="username" required></label><label>Password<input id="password" name="password" type="password" autocomplete="current-password" required></label><p id="login-message" class="notice" role="status" hidden></p><button class="button button-primary" type="submit" id="login-submit">Sign in <span aria-hidden="true">↗</span></button></form>
+    <div class="demo-account"><span>Just looking around?</span><button id="demo-login" class="text-button">Use the demo account</button><small>Credentials are kept in memory for this visit only.</small></div>
+  </dialog>
+  <dialog id="hotel-dialog" class="hotel-dialog" aria-labelledby="hotel-title">
+    <button class="close-button" data-close="hotel-dialog" aria-label="Close hotel details">×</button>
+    <p class="eyebrow" id="hotel-location">SAN FRANCISCO COLLECTION</p><h2 id="hotel-title"></h2><p id="hotel-address" class="muted"></p>
+    <div class="hotel-detail-layout">
+      <section class="hotel-information">
+        <div class="detail-tabs" role="group" aria-label="Hotel information"><button class="detail-tab active" data-tab="overview" aria-pressed="true">Overview</button><button class="detail-tab" data-tab="reviews" aria-pressed="false">Reviews</button><button class="detail-tab" data-tab="nearby" aria-pressed="false">Nearby</button></div>
+        <div id="overview-panel" class="detail-panel"><h3>A little about your stay</h3><p id="hotel-description"></p><p id="hotel-phone" class="muted"></p><div class="detail-note">Explore the neighborhood, find your favorite corner, and make the city your own.</div></div>
+        <div id="reviews-panel" class="detail-panel" hidden><div id="reviews-content" aria-live="polite"></div></div>
+        <div id="nearby-panel" class="detail-panel" hidden><label class="nearby-selector">EXPLORE NEARBY<select id="attraction-type"><option value="restaurants">Restaurants</option><option value="museums">Museums</option><option value="cinema">Cinemas</option></select></label><div id="nearby-content" aria-live="polite"></div></div>
+      </section>
+      <aside class="booking-card"><p class="eyebrow">YOUR NEXT LITTLE ESCAPE</p><h3>Reserve your stay</h3><form id="booking-form" class="stack-form"><div class="form-row"><label>Check-in<input id="booking-in" type="date" required></label><label>Check-out<input id="booking-out" type="date" required></label></div><label>Rooms<input id="booking-rooms" type="number" min="1" max="1000" value="1" required></label><label>Guest name<input id="guest-name" autocomplete="name" placeholder="Name on your reservation" required></label><p id="booking-message" class="notice" role="status" hidden></p><button type="submit" id="booking-submit" class="button button-primary">Confirm reservation <span aria-hidden="true">↗</span></button><p class="booking-note">No payment required. This is a demo reservation.</p></form></aside>
+    </div>
+  </dialog>
 </body>
 </html>

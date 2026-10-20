@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -17,10 +16,11 @@ import (
 	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
 	"github.com/opentracing/opentracing-go"
 	"github.com/rs/zerolog/log"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 )
 
 const name = "srv-reservation"
@@ -37,6 +37,15 @@ type Server struct {
 	MongoClient *mongo.Client
 	Registry    *registry.Client
 	MemcClient  *memcache.Client
+
+	// The supplied deployment runs one reservation replica. Reads and writes for
+	// each hotel share a lock so cache fills cannot race with a booking.
+	hotelLocks      sync.Map
+	cacheInit       sync.Once
+	cacheNamespace  string
+	cacheUnreliable sync.Map
+	store           reservationStore
+	cache           reservationCache
 }
 
 // Run starts the server
@@ -90,324 +99,193 @@ func (s *Server) Shutdown() {
 	s.Registry.Deregister(s.uuid)
 }
 
-// MakeReservation makes a reservation based on given information
+// MakeReservation checks authoritative counts and saves the whole stay in one
+// MongoDB document. A rejected or failed booking never updates cached counts.
 func (s *Server) MakeReservation(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	res := new(pb.Result)
-	res.HotelId = make([]string, 0)
-
-	database := s.MongoClient.Database("reservation-db")
-	resCollection := database.Collection("reservation")
-	numCollection := database.Collection("number")
-
-	inDate, _ := time.Parse(
-		time.RFC3339,
-		req.InDate+"T12:00:00+00:00")
-
-	outDate, _ := time.Parse(
-		time.RFC3339,
-		req.OutDate+"T12:00:00+00:00")
-	hotelId := req.HotelId[0]
-
-	indate := inDate.String()[0:10]
-
-	memc_date_num_map := make(map[string]int)
-
-	for inDate.Before(outDate) {
-		// check reservations
-		count := 0
-		inDate = inDate.AddDate(0, 0, 1)
-		outdate := inDate.String()[0:10]
-
-		// first check memc
-		memc_key := hotelId + "_" + inDate.String()[0:10] + "_" + outdate
-		item, err := s.MemcClient.Get(memc_key)
-		if err == nil {
-			// memcached hit
-			count, _ = strconv.Atoi(string(item.Value))
-			log.Trace().Msgf("memcached hit %s = %d", memc_key, count)
-			memc_date_num_map[memc_key] = count + int(req.RoomNumber)
-
-		} else if err == memcache.ErrCacheMiss {
-			// memcached miss
-			log.Trace().Msgf("memcached miss")
-			var reserve []reservation
-
-			filter := bson.D{{"hotelId", hotelId}, {"inDate", indate}, {"outDate", outdate}}
-			curr, err := resCollection.Find(context.TODO(), filter)
-			if err != nil {
-				log.Error().Msgf("Failed get reservation data: ", err)
-			}
-			curr.All(context.TODO(), &reserve)
-			if err != nil {
-				log.Panic().Msgf("Tried to find hotelId [%v] from date [%v] to date [%v], but got error", hotelId, indate, outdate, err.Error())
-			}
-
-			for _, r := range reserve {
-				count += r.Number
-			}
-
-			memc_date_num_map[memc_key] = count + int(req.RoomNumber)
-
-		} else {
-			log.Panic().Msgf("Tried to get memc_key [%v], but got memmcached error = %s", memc_key, err)
-		}
-
-		// check capacity
-		// check memc capacity
-		memc_cap_key := hotelId + "_cap"
-		item, err = s.MemcClient.Get(memc_cap_key)
-		hotel_cap := 0
-		if err == nil {
-			// memcached hit
-			hotel_cap, _ = strconv.Atoi(string(item.Value))
-			log.Trace().Msgf("memcached hit %s = %d", memc_cap_key, hotel_cap)
-		} else if err == memcache.ErrCacheMiss {
-			// memcached miss
-			var num number
-			err = numCollection.FindOne(context.TODO(), &bson.D{{"hotelId", hotelId}}).Decode(&num)
-			if err != nil {
-				log.Panic().Msgf("Tried to find hotelId [%v], but got error", hotelId, err.Error())
-			}
-			hotel_cap = int(num.Number)
-
-			// write to memcache
-			s.MemcClient.Set(&memcache.Item{Key: memc_cap_key, Value: []byte(strconv.Itoa(hotel_cap))})
-		} else {
-			log.Panic().Msgf("Tried to get memc_cap_key [%v], but got memmcached error = %s", memc_cap_key, err)
-		}
-
-		if count+int(req.RoomNumber) > hotel_cap {
-			return res, nil
-		}
-		indate = outdate
+	result := &pb.Result{HotelId: []string{}}
+	nights, err := stayNights(req)
+	if err != nil {
+		return nil, err
 	}
-
-	// only update reservation number cache after check succeeds
-	for key, val := range memc_date_num_map {
-		s.MemcClient.Set(&memcache.Item{Key: key, Value: []byte(strconv.Itoa(val))})
+	if len(req.HotelId) != 1 || req.HotelId[0] == "" || req.CustomerName == "" {
+		return nil, status.Error(codes.InvalidArgument, "one hotel and a guest name are required")
 	}
-
-	inDate, _ = time.Parse(
-		time.RFC3339,
-		req.InDate+"T12:00:00+00:00")
-
-	indate = inDate.String()[0:10]
-
-	for inDate.Before(outDate) {
-		inDate = inDate.AddDate(0, 0, 1)
-		outdate := inDate.String()[0:10]
-		_, err := resCollection.InsertOne(
-			context.TODO(),
-			reservation{
-				HotelId:      hotelId,
-				CustomerName: req.CustomerName,
-				InDate:       indate,
-				OutDate:      outdate,
-				Number:       int(req.RoomNumber),
-			},
-		)
-		if err != nil {
-			log.Panic().Msgf("Tried to insert hotel [hotelId %v], but got error", hotelId, err.Error())
-		}
-		indate = outdate
+	hotelID := req.HotelId[0]
+	unlock := s.lockHotel(hotelID)
+	defer unlock()
+	capacity, counts, err := s.loadInventory(ctx, hotelID, nights, false)
+	if err != nil {
+		return nil, err
 	}
-
-	res.HotelId = append(res.HotelId, hotelId)
-
-	return res, nil
+	if !roomsAvailable(capacity, counts, req.RoomNumber) {
+		return result, nil
+	}
+	booking := reservation{HotelId: hotelID, CustomerName: req.CustomerName, InDate: req.InDate, OutDate: req.OutDate, Number: int(req.RoomNumber)}
+	if err := s.reservationStore().insert(ctx, booking); err != nil {
+		return nil, status.Error(codes.Internal, "could not save reservation")
+	}
+	for i := range counts {
+		counts[i] += int(req.RoomNumber)
+	}
+	s.cacheInventory(hotelID, nights, capacity, counts)
+	result.HotelId = append(result.HotelId, hotelID)
+	return result, nil
 }
 
-// CheckAvailability checks if given information is available
+// CheckAvailability requires enough rooms on every night of the requested stay.
 func (s *Server) CheckAvailability(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	res := new(pb.Result)
-	res.HotelId = make([]string, 0)
-
-	hotelMemKeys := []string{}
-	keysMap := make(map[string]struct{})
-	resMap := make(map[string]bool)
-	// cache capacity since it will not change
-	for _, hotelId := range req.HotelId {
-		hotelMemKeys = append(hotelMemKeys, hotelId+"_cap")
-		resMap[hotelId] = true
-		keysMap[hotelId+"_cap"] = struct{}{}
+	result := &pb.Result{HotelId: []string{}}
+	nights, err := stayNights(req)
+	if err != nil {
+		return nil, err
 	}
-
-	capMemSpan, _ := opentracing.StartSpanFromContext(ctx, "memcached_capacity_get_multi_number")
-	capMemSpan.SetTag("span.kind", "client")
-	cacheMemRes, err := s.MemcClient.GetMulti(hotelMemKeys)
-	capMemSpan.Finish()
-
-	numCollection := s.MongoClient.Database("reservation-db").Collection("number")
-
-	misKeys := []string{}
-	// gather cache miss key to query in mongodb
-	if err == memcache.ErrCacheMiss {
-		for key := range keysMap {
-			if _, ok := cacheMemRes[key]; !ok {
-				misKeys = append(misKeys, key)
-			}
+	seen := make(map[string]bool)
+	for _, hotelID := range req.HotelId {
+		if hotelID == "" || seen[hotelID] {
+			continue
 		}
-	} else if err != nil {
-		log.Panic().Msgf("Tried to get memc_cap_key [%v], but got memmcached error = %s", hotelMemKeys, err)
-	}
-	// store whole capacity result in cacheCap
-	cacheCap := make(map[string]int)
-	for k, v := range cacheMemRes {
-		hotelCap, _ := strconv.Atoi(string(v.Value))
-		cacheCap[k] = hotelCap
-	}
-	if len(misKeys) > 0 {
-		queryMissKeys := []string{}
-		for _, k := range misKeys {
-			queryMissKeys = append(queryMissKeys, strings.Split(k, "_")[0])
+		seen[hotelID] = true
+		unlock := s.lockHotel(hotelID)
+		capacity, counts, err := s.loadInventory(ctx, hotelID, nights, true)
+		unlock()
+		if status.Code(err) == codes.NotFound {
+			continue
 		}
-		var nums []number
-		capMongoSpan, _ := opentracing.StartSpanFromContext(ctx, "mongodb_capacity_get_multi_number")
-		capMongoSpan.SetTag("span.kind", "client")
-		curr, err := numCollection.Find(context.TODO(), bson.D{{"$in", queryMissKeys}})
 		if err != nil {
-			log.Error().Msgf("Failed get reservation number data: ", err)
+			return nil, err
 		}
-		curr.All(context.TODO(), &nums)
-		if err != nil {
-			log.Error().Msgf("Failed get reservation number data: ", err)
-		}
-		capMongoSpan.Finish()
-		if err != nil {
-			log.Panic().Msgf("Tried to find hotelId [%v], but got error", misKeys, err.Error())
-		}
-		for _, num := range nums {
-			cacheCap[num.HotelId] = num.Number
-			// we don't care set successfully or not
-			go s.MemcClient.Set(&memcache.Item{Key: num.HotelId + "_cap", Value: []byte(strconv.Itoa(num.Number))})
+		if roomsAvailable(capacity, counts, req.RoomNumber) {
+			result.HotelId = append(result.HotelId, hotelID)
 		}
 	}
+	return result, nil
+}
 
-	reqCommand := []string{}
-	queryMap := make(map[string]map[string]string)
-	for _, hotelId := range req.HotelId {
-		log.Trace().Msgf("reservation check hotel %s", hotelId)
-		inDate, _ := time.Parse(
-			time.RFC3339,
-			req.InDate+"T12:00:00+00:00")
-		outDate, _ := time.Parse(
-			time.RFC3339,
-			req.OutDate+"T12:00:00+00:00")
-		for inDate.Before(outDate) {
-			indate := inDate.String()[:10]
-			inDate = inDate.AddDate(0, 0, 1)
-			outDate := inDate.String()[:10]
-			memcKey := hotelId + "_" + outDate + "_" + outDate
-			reqCommand = append(reqCommand, memcKey)
-			queryMap[memcKey] = map[string]string{
-				"hotelId":   hotelId,
-				"startDate": indate,
-				"endDate":   outDate,
-			}
+type stayNight struct{ in, out string }
+
+func stayNights(req *pb.Request) ([]stayNight, error) {
+	if req == nil || req.RoomNumber < 1 || req.RoomNumber > 1000 {
+		return nil, status.Error(codes.InvalidArgument, "room count must be between 1 and 1000")
+	}
+	in, inErr := time.Parse("2006-01-02", req.InDate)
+	out, outErr := time.Parse("2006-01-02", req.OutDate)
+	if inErr != nil || outErr != nil || !out.After(in) || out.Sub(in) > 365*24*time.Hour {
+		return nil, status.Error(codes.InvalidArgument, "invalid stay dates (maximum 365 nights)")
+	}
+	var nights []stayNight
+	for day := in; day.Before(out); day = day.AddDate(0, 0, 1) {
+		nights = append(nights, stayNight{day.Format("2006-01-02"), day.AddDate(0, 0, 1).Format("2006-01-02")})
+	}
+	return nights, nil
+}
+
+func roomsAvailable(capacity int, counts []int, rooms int32) bool {
+	for _, count := range counts {
+		if count+int(rooms) > capacity {
+			return false
 		}
 	}
+	return true
+}
 
-	type taskRes struct {
-		hotelId  string
-		checkRes bool
+func (s *Server) lockHotel(hotelID string) func() {
+	value, _ := s.hotelLocks.LoadOrStore(hotelID, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	return lock.Unlock
+}
+
+func (s *Server) capacityKey(hotelID string) string {
+	// Each process starts with a fresh namespace: old or interrupted cache writes
+	// from a previous instance can never override the persisted reservation data.
+	s.cacheInit.Do(func() { s.cacheNamespace = "reservation:v2:" + uuid.New().String() })
+	return s.cacheNamespace + ":" + hotelID + ":cap"
+}
+
+func (s *Server) nightKey(hotelID string, night stayNight) string {
+	return s.capacityKey(hotelID) + ":" + night.in + ":" + night.out
+}
+
+// loadInventory treats absent GetMulti entries as cache misses even when its
+// error is nil. Booking checks bypass the cache and always read MongoDB.
+func (s *Server) loadInventory(ctx context.Context, hotelID string, nights []stayNight, useCache bool) (int, []int, error) {
+	keys := []string{s.capacityKey(hotelID)}
+	for _, night := range nights {
+		keys = append(keys, s.nightKey(hotelID, night))
 	}
-	reserveMemSpan, _ := opentracing.StartSpanFromContext(ctx, "memcached_reserve_get_multi_number")
-	ch := make(chan taskRes)
-	reserveMemSpan.SetTag("span.kind", "client")
-	// check capacity in memcached and mongodb
-	if itemsMap, err := s.MemcClient.GetMulti(reqCommand); err != nil && err != memcache.ErrCacheMiss {
-		reserveMemSpan.Finish()
-		log.Panic().Msgf("Tried to get memc_key [%v], but got memmcached error = %s", reqCommand, err)
-	} else {
-		reserveMemSpan.Finish()
-		// go through reservation count from memcached
-		go func() {
-			for k, v := range itemsMap {
-				id := strings.Split(k, "_")[0]
-				val, _ := strconv.Atoi(string(v.Value))
-				var res bool
-				if val+int(req.RoomNumber) <= cacheCap[id] {
-					res = true
+	cached := map[string]*memcache.Item{}
+	_, cacheUnreliable := s.cacheUnreliable.Load(hotelID)
+	if cache := s.reservationCache(); useCache && cache != nil && !cacheUnreliable {
+		span, _ := opentracing.StartSpanFromContext(ctx, "memcached_reservation_inventory_get_multi")
+		items, err := cache.GetMulti(keys)
+		span.Finish()
+		if err == nil {
+			cached = items
+		}
+	}
+	read := func(key string) (int, bool) {
+		item := cached[key]
+		if item == nil {
+			return 0, false
+		}
+		value, err := strconv.Atoi(string(item.Value))
+		return value, err == nil && value >= 0
+	}
+	capacity, found := read(keys[0])
+	if !found {
+		var err error
+		capacity, err = s.reservationStore().capacity(ctx, hotelID)
+		if err == mongo.ErrNoDocuments {
+			return 0, nil, status.Error(codes.NotFound, "unknown hotel")
+		}
+		if err != nil || capacity < 0 {
+			return 0, nil, status.Error(codes.Internal, "could not read hotel capacity")
+		}
+	}
+	counts := make([]int, len(nights))
+	missing := false
+	for i := range nights {
+		var found bool
+		counts[i], found = read(keys[i+1])
+		missing = missing || !found
+	}
+	if missing {
+		bookings, err := s.reservationStore().overlapping(ctx, hotelID, nights[0].in, nights[len(nights)-1].out)
+		if err != nil {
+			return 0, nil, status.Error(codes.Internal, "could not read reservation counts")
+		}
+		// Count both existing per-night documents and new whole-stay documents.
+		for i, night := range nights {
+			counts[i] = 0
+			for _, booking := range bookings {
+				if booking.InDate < night.out && booking.OutDate > night.in {
+					counts[i] += booking.Number
 				}
-				ch <- taskRes{
-					hotelId:  id,
-					checkRes: res,
-				}
-			}
-			if err == nil {
-				close(ch)
-			}
-		}()
-		// use miss reservation to get data from mongo
-		// rever string to indata and outdate
-		if err == memcache.ErrCacheMiss {
-			var wg sync.WaitGroup
-			for k := range itemsMap {
-				delete(queryMap, k)
-			}
-			wg.Add(len(queryMap))
-			go func() {
-				wg.Wait()
-				close(ch)
-			}()
-			for command := range queryMap {
-				go func(comm string) {
-					defer wg.Done()
-
-					var reserve []reservation
-
-					queryItem := queryMap[comm]
-					resCollection := s.MongoClient.Database("reservation-db").Collection("reservation")
-					filter := bson.D{{"hotelId", queryItem["hotelId"]}, {"inDate", queryItem["startDate"]}, {"outDate", queryItem["endDate"]}}
-
-					reserveMongoSpan, _ := opentracing.StartSpanFromContext(ctx, "mongodb_capacity_get_multi_number"+comm)
-					reserveMongoSpan.SetTag("span.kind", "client")
-					curr, err := resCollection.Find(context.TODO(), filter)
-					if err != nil {
-						log.Error().Msgf("Failed get reservation data: ", err)
-					}
-					curr.All(context.TODO(), &reserve)
-					if err != nil {
-						log.Error().Msgf("Failed get reservation data: ", err)
-					}
-					reserveMongoSpan.Finish()
-
-					if err != nil {
-						log.Panic().Msgf("Tried to find hotelId [%v] from date [%v] to date [%v], but got error",
-							queryItem["hotelId"], queryItem["startDate"], queryItem["endDate"], err.Error())
-					}
-					var count int
-					for _, r := range reserve {
-						log.Trace().Msgf("reservation check reservation number = %d", queryItem["hotelId"])
-						count += r.Number
-					}
-					// update memcached
-					go s.MemcClient.Set(&memcache.Item{Key: comm, Value: []byte(strconv.Itoa(count))})
-					var res bool
-					if count+int(req.RoomNumber) <= cacheCap[queryItem["hotelId"]] {
-						res = true
-					}
-					ch <- taskRes{
-						hotelId:  queryItem["hotelId"],
-						checkRes: res,
-					}
-				}(command)
 			}
 		}
 	}
+	if useCache {
+		s.cacheInventory(hotelID, nights, capacity, counts)
+	}
+	return capacity, counts, nil
+}
 
-	for task := range ch {
-		if !task.checkRes {
-			resMap[task.hotelId] = false
+func (s *Server) cacheInventory(hotelID string, nights []stayNight, capacity int, counts []int) {
+	cache := s.reservationCache()
+	_, unreliable := s.cacheUnreliable.Load(hotelID)
+	if cache == nil || unreliable {
+		return
+	}
+	items := []*memcache.Item{{Key: s.capacityKey(hotelID), Value: []byte(strconv.Itoa(capacity))}}
+	for i, night := range nights {
+		items = append(items, &memcache.Item{Key: s.nightKey(hotelID, night), Value: []byte(strconv.Itoa(counts[i]))})
+	}
+	for _, item := range items {
+		if err := cache.Set(item); err != nil {
+			s.cacheUnreliable.Store(hotelID, true)
+			log.Debug().Err(err).Msg("Reservation cache unavailable; MongoDB remains authoritative")
 		}
 	}
-	for k, v := range resMap {
-		if v {
-			res.HotelId = append(res.HotelId, k)
-		}
-	}
-
-	return res, nil
 }
 
 type reservation struct {
