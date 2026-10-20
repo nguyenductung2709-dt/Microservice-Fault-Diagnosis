@@ -15,15 +15,17 @@ import (
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
 	_ "github.com/mbobakov/grpc-consul-resolver"
-	"github.com/rs/zerolog/log"
+	"github.com/rs/zerolog"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 )
 
 const name = "srv-search"
 
-// Server implments the search service
+// Server implements the search service.
 type Server struct {
 	pb.UnimplementedSearchServer
 
@@ -74,14 +76,16 @@ func (s *Server) Run(ctx context.Context) error {
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
 	if err != nil {
-		log.Fatal().Msgf("failed to listen: %v", err)
+		return fmt.Errorf("listen for search RPCs: %w", err)
 	}
+	defer lis.Close()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("Search service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -95,7 +99,7 @@ func (s *Server) Shutdown() {
 func (s *Server) initGeoClient(name string) error {
 	conn, err := s.getGprcConn(name)
 	if err != nil {
-		return fmt.Errorf("dialer error: %v", err)
+		return fmt.Errorf("initialize geo client: %w", err)
 	}
 	s.geoClient = geo.NewGeoClient(conn)
 	return nil
@@ -104,7 +108,7 @@ func (s *Server) initGeoClient(name string) error {
 func (s *Server) initRateClient(name string) error {
 	conn, err := s.getGprcConn(name)
 	if err != nil {
-		return fmt.Errorf("dialer error: %v", err)
+		return fmt.Errorf("initialize rate client: %w", err)
 	}
 	s.rateClient = rate.NewRateClient(conn)
 	return nil
@@ -114,24 +118,53 @@ func (s *Server) getGprcConn(name string) (*grpc.ClientConn, error) {
 	if s.KnativeDns != "" {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s.%s", s.ConsulAddr, name, s.KnativeDns),
-			dialer.WithTracerProvider(s.TracerProvider))
+			dialer.WithTracerProvider(s.TracerProvider), withDependencyLogging(name))
 	} else {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s", s.ConsulAddr, name),
 			dialer.WithTracerProvider(s.TracerProvider),
+			withDependencyLogging(name),
 			dialer.WithBalancer(s.Registry.Client),
 		)
 	}
 }
 
 // Nearby returns ids of nearby hotels ordered by ranking algo
-func (s *Server) Nearby(ctx context.Context, req *pb.NearbyRequest) (*pb.SearchResult, error) {
-	// find nearby hotels
-	log.Trace().Msg("in Search Nearby")
-
-	log.Trace().Msgf("nearby lat = %f", req.Lat)
-	log.Trace().Msgf("nearby lon = %f", req.Lon)
-
+func (s *Server) Nearby(ctx context.Context, req *pb.NearbyRequest) (result *pb.SearchResult, err error) {
+	started := time.Now()
+	nearbyCount := 0
+	defer func() {
+		logger := observability.Logger(ctx)
+		level, event, outcome := zerolog.InfoLevel, "search.completed", "success"
+		returned := 0
+		plans := 0
+		if result != nil {
+			returned = distinctHotelCount(result.HotelIds)
+			plans = len(result.HotelIds)
+		}
+		if returned == 0 {
+			outcome = "empty"
+		}
+		if err != nil {
+			level, event, outcome = zerolog.ErrorLevel, "search.failed", "error"
+			if status.Code(err) == codes.Canceled {
+				level, outcome = zerolog.InfoLevel, "canceled"
+			}
+			if status.Code(err) == codes.InvalidArgument {
+				level, outcome = zerolog.WarnLevel, "rejected"
+			}
+		}
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "nearby_search").Str("outcome", outcome).
+			Int("nearby_hotel_count", nearbyCount).Int("returned_hotel_count", returned).Int("returned_rate_plan_count", plans).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Hotel search outcome")
+	}()
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "search request is required")
+	}
 	nearby, err := s.geoClient.Nearby(ctx, &geo.Request{
 		Lat: req.Lat,
 		Lon: req.Lon,
@@ -140,9 +173,7 @@ func (s *Server) Nearby(ctx context.Context, req *pb.NearbyRequest) (*pb.SearchR
 		return nil, err
 	}
 
-	for _, hid := range nearby.HotelIds {
-		log.Trace().Msgf("get Nearby hotelId = %s", hid)
-	}
+	nearbyCount = distinctHotelCount(nearby.HotelIds)
 
 	// find rates for hotels
 	rates, err := s.rateClient.GetRates(ctx, &rate.Request{
@@ -162,8 +193,19 @@ func (s *Server) Nearby(ctx context.Context, req *pb.NearbyRequest) (*pb.SearchR
 	// build the response
 	res := new(pb.SearchResult)
 	for _, ratePlan := range rates.RatePlans {
-		log.Trace().Msgf("get RatePlan HotelId = %s, Code = %s", ratePlan.HotelId, ratePlan.Code)
 		res.HotelIds = append(res.HotelIds, ratePlan.HotelId)
 	}
 	return res, nil
+}
+
+// Rate can return multiple plans for one hotel; log hotel counts separately
+// from the number of plan entries without changing the existing RPC response.
+func distinctHotelCount(ids []string) int {
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			seen[id] = struct{}{}
+		}
+	}
+	return len(seen)
 }

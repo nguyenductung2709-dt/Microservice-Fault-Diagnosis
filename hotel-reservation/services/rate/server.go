@@ -119,6 +119,11 @@ func (s *Server) GetRates(ctx context.Context, req *pb.Request) (*pb.Result, err
 				if len(rateStr) != 0 {
 					rateP := new(pb.RatePlan)
 					json.Unmarshal([]byte(rateStr), rateP)
+					// Older cache entries may contain the whole inventory. A cache
+					// key must only contribute plans for its own requested hotel.
+					if rateP.HotelId != hotelId {
+						continue
+					}
 					ratePlans = append(ratePlans, rateP)
 				}
 			}
@@ -136,7 +141,7 @@ func (s *Server) GetRates(ctx context.Context, req *pb.Request) (*pb.Result, err
 
 				// memcached miss, set up mongo connection
 				collection := s.MongoClient.Database("rate-db").Collection("inventory")
-				curr, err := collection.Find(mongoCtx, bson.D{})
+				curr, err := collection.Find(mongoCtx, bson.M{"hotelId": id})
 				if err != nil {
 					log.Error().Err(err).Msg("Failed get rate data")
 				}

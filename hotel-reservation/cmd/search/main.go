@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io/ioutil"
 	"os"
 
@@ -19,18 +20,23 @@ import (
 func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
 
-	log.Info().Msg("Reading config...")
+	log.Info().Str("event", "configuration.loading").Msg("Loading search configuration")
 	jsonFile, err := os.Open("config.json")
 	if err != nil {
-		log.Error().Msgf("Got error while reading config: %v", err)
+		return fmt.Errorf("read search configuration: %w", err)
 	}
 
 	defer jsonFile.Close()
 
-	byteValue, _ := ioutil.ReadAll(jsonFile)
+	byteValue, err := ioutil.ReadAll(jsonFile)
+	if err != nil {
+		return fmt.Errorf("read search configuration: %w", err)
+	}
 
 	var result map[string]string
-	json.Unmarshal([]byte(byteValue), &result)
+	if err := json.Unmarshal(byteValue, &result); err != nil {
+		return fmt.Errorf("decode search configuration: %w", err)
+	}
 
 	servPort, _ := strconv.Atoi(result["SearchPort"])
 	servIP := result["SearchIP"]
@@ -41,12 +47,11 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	)
 	flag.Parse()
 
-	log.Info().Msgf("Initializing consul agent [host: %v]...", *consulAddr)
 	registry, err := registry.NewClient(*consulAddr)
 	if err != nil {
-		log.Panic().Msgf("Got error while initializing consul agent: %v", err)
+		return fmt.Errorf("initialize search service discovery: %w", err)
 	}
-	log.Info().Msg("Consul agent initialized")
+	log.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "consul").Msg("Service discovery client initialized")
 
 	srv := &search.Server{
 		TracerProvider: telemetry.TracerProvider,
@@ -57,13 +62,12 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 		Registry:       registry,
 	}
 
-	log.Info().Msg("Starting server...")
 	return srv.Run(ctx)
 }
 
 func main() {
 	if err := observability.Run("search", run); err != nil {
-		log.Error().Err(err).Str("error.type", observability.ErrorType(err)).Msg("Service stopped")
+		log.Error().Str("event", "service.exit").Str("error.type", observability.ErrorType(err)).Msg("Search service exited with an error")
 		os.Exit(1)
 	}
 }
