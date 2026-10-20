@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -16,8 +18,8 @@ type point struct {
 	Plon float64 `bson:"lon"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
-	log.Info().Msg("Generating test data...")
+func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(), error) {
+	logger := observability.Logger(ctx)
 
 	newPoints := []interface{}{
 		point{"1", 37.7867, -122.4112},
@@ -37,25 +39,40 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	}
 
 	uri := fmt.Sprintf("mongodb://%s", url)
-	log.Info().Msgf("Attempting connection to %v", uri)
 
 	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err := mongo.Connect(ctx, opts)
 	if err != nil {
-		log.Panic().Msg(err.Error())
+		return nil, nil, fmt.Errorf("initialize geo database client: %w", err)
 	}
-	log.Info().Msg("Successfully connected to MongoDB")
-
-	collection := client.Database("geo-db").Collection("geo")
-	_, err = collection.InsertMany(context.TODO(), newPoints)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into geo DB")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			log.Fatal().Msg(err.Error())
+	logger.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "mongodb-geo").Msg("Geo database client initialized")
+	closeClient := func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := client.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("dependency.name", "mongodb-geo").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect geo database client")
 		}
 	}
+
+	collection := client.Database("geo-db").Collection("geo")
+	seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	seedCtx, span := observability.StartDependency(seedCtx, "mongodb_geo_seed", "mongodb", "mongodb-geo")
+	started := time.Now()
+	defer span.End()
+	// Repeated service restarts must not insert another copy of every hotel.
+	for _, item := range newPoints {
+		p := item.(point)
+		_, err = collection.UpdateOne(seedCtx, bson.M{"hotelId": p.Pid}, bson.M{"$setOnInsert": p}, options.Update().SetUpsert(true))
+		if err != nil {
+			observability.RecordError(span, err)
+			dependencyLogger := observability.Logger(seedCtx)
+			dependencyLogger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-geo").Str("operation", "mongodb_geo_seed").
+				Str("error.type", observability.ErrorType(err)).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not seed geographic data")
+			closeClient()
+			return nil, nil, fmt.Errorf("seed geographic data: %w", err)
+		}
+	}
+	logger.Info().Str("event", "database.seed.completed").Str("dependency.name", "mongodb-geo").Int("seed_record_count", len(newPoints)).Msg("Geographic seed data is ready")
+	return client, closeClient, nil
 }

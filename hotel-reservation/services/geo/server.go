@@ -3,6 +3,7 @@ package geo
 import (
 	"context"
 	"fmt"
+	"math"
 	"net"
 	"time"
 
@@ -12,12 +13,14 @@ import (
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
 	"github.com/hailocab/go-geoindex"
-	"github.com/rs/zerolog/log"
+	"github.com/rs/zerolog"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -47,7 +50,11 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	if s.index == nil {
-		s.index = newGeoIndex(s.MongoClient)
+		var err error
+		s.index, err = newGeoIndex(ctx, s.MongoClient)
+		if err != nil {
+			return fmt.Errorf("load geographic index: %w", err)
+		}
 	}
 
 	s.uuid = uuid.New().String()
@@ -73,14 +80,16 @@ func (s *Server) Run(ctx context.Context) error {
 	// listener
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
 	if err != nil {
-		return fmt.Errorf("failed to listen: %v", err)
+		return fmt.Errorf("listen for geo RPCs: %w", err)
 	}
+	defer lis.Close()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("Geo service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -92,27 +101,50 @@ func (s *Server) Shutdown() {
 }
 
 // Nearby returns all hotels within a given distance.
-func (s *Server) Nearby(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	log.Trace().Msgf("In geo Nearby")
-
-	var (
-		points = s.getNearbyPoints(ctx, float64(req.Lat), float64(req.Lon))
-		res    = &pb.Result{}
-	)
-
-	log.Trace().Msgf("geo after getNearbyPoints, len = %d", len(points))
-
-	for _, p := range points {
-		log.Trace().Msgf("In geo Nearby return hotelId = %s", p.Id())
-		res.HotelIds = append(res.HotelIds, p.Id())
+func (s *Server) Nearby(ctx context.Context, req *pb.Request) (result *pb.Result, err error) {
+	started := time.Now()
+	defer func() {
+		level, event, outcome := zerolog.InfoLevel, "geo.lookup.completed", "success"
+		count := 0
+		if result != nil {
+			count = len(result.HotelIds)
+		}
+		if count == 0 {
+			outcome = "empty"
+		}
+		if err != nil {
+			level, event, outcome = zerolog.ErrorLevel, "geo.lookup.failed", "error"
+			if status.Code(err) == codes.InvalidArgument {
+				level, outcome = zerolog.WarnLevel, "rejected"
+			}
+		}
+		logger := observability.Logger(ctx)
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "nearby_lookup").Str("outcome", outcome).
+			Int("returned_hotel_count", count).Int("search_radius_km", maxSearchRadius).Int("result_limit", maxSearchResults).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Geographic lookup outcome")
+	}()
+	if req == nil || !validCoordinates(float64(req.Lat), float64(req.Lon)) {
+		return nil, status.Error(codes.InvalidArgument, "valid latitude and longitude are required")
 	}
-
-	return res, nil
+	if s.index == nil {
+		return nil, status.Error(codes.Unavailable, "geographic index is not initialized")
+	}
+	result = &pb.Result{}
+	for _, p := range s.getNearbyPoints(float64(req.Lat), float64(req.Lon)) {
+		result.HotelIds = append(result.HotelIds, p.Id())
+	}
+	return result, nil
 }
 
-func (s *Server) getNearbyPoints(ctx context.Context, lat, lon float64) []geoindex.Point {
-	log.Trace().Msgf("In geo getNearbyPoints, lat = %f, lon = %f", lat, lon)
+func validCoordinates(lat, lon float64) bool {
+	return !math.IsNaN(lat) && !math.IsNaN(lon) && !math.IsInf(lat, 0) && !math.IsInf(lon, 0) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+}
 
+func (s *Server) getNearbyPoints(lat, lon float64) []geoindex.Point {
 	center := &geoindex.GeoPoint{
 		Pid:  "",
 		Plat: lat,
@@ -129,28 +161,45 @@ func (s *Server) getNearbyPoints(ctx context.Context, lat, lon float64) []geoind
 }
 
 // newGeoIndex returns a geo index with points loaded
-func newGeoIndex(client *mongo.Client) *geoindex.ClusteringIndex {
-	log.Trace().Msg("new geo newGeoIndex")
+func newGeoIndex(ctx context.Context, client *mongo.Client) (*geoindex.ClusteringIndex, error) {
+	return loadGeoIndex(ctx, client.Database("geo-db").Collection("geo"))
+}
 
-	collection := client.Database("geo-db").Collection("geo")
-	curr, err := collection.Find(context.TODO(), bson.D{})
+func loadGeoIndex(ctx context.Context, collection *mongo.Collection) (index *geoindex.ClusteringIndex, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ctx, span := observability.StartDependency(ctx, "mongodb_geo_index_load", "mongodb", "mongodb-geo")
+	started := time.Now()
+	defer func() {
+		defer span.End()
+		observability.RecordError(span, err)
+		if err != nil {
+			logger := observability.Logger(ctx)
+			logger.Error().Str("event", "dependency.failed").Str("operation", "mongodb_geo_index_load").
+				Str("dependency.name", "mongodb-geo").Str("db.system.name", "mongodb").Str("error.type", observability.ErrorType(err)).
+				Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not load geographic index")
+		}
+	}()
+	cursor, err := collection.Find(ctx, bson.D{})
 	if err != nil {
-		log.Error().Err(err).Msg("Failed get geo data")
+		return nil, err
 	}
-
+	defer cursor.Close(ctx)
 	var points []*point
-	curr.All(context.TODO(), &points)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get geo data")
+	if err = cursor.All(ctx, &points); err != nil {
+		return nil, err
 	}
-
-	// add points to index
-	index := geoindex.NewClusteringIndex()
-	for _, point := range points {
-		index.Add(point)
+	index = geoindex.NewClusteringIndex()
+	for _, p := range points {
+		if p == nil || p.Pid == "" || !validCoordinates(p.Plat, p.Plon) {
+			return nil, fmt.Errorf("invalid geographic index record")
+		}
+		index.Add(p)
 	}
-
-	return index
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "geo.index.loaded").Str("operation", "load_index").Int("loaded_record_count", len(points)).
+		Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Geographic index loaded")
+	return index, nil
 }
 
 type point struct {
