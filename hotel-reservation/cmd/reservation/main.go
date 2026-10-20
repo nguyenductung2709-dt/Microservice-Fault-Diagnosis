@@ -1,24 +1,22 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"io/ioutil"
 	"os"
 	"strconv"
-	"time"
 
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/reservation"
-	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tracing"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tune"
-	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
-func main() {
+func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
-	log.Logger = zerolog.New(zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339}).With().Timestamp().Caller().Logger()
 
 	log.Info().Msg("Reading config...")
 	jsonFile, err := os.Open("config.json")
@@ -46,17 +44,9 @@ func main() {
 	servIP := result["ReserveIP"]
 
 	var (
-		jaegerAddr = flag.String("jaegeraddr", result["jaegerAddress"], "Jaeger address")
 		consulAddr = flag.String("consuladdr", result["consulAddress"], "Consul address")
 	)
 	flag.Parse()
-
-	log.Info().Msgf("Initializing jaeger agent [service name: %v | host: %v]...", "reservation", *jaegerAddr)
-	tracer, err := tracing.Init("reservation", *jaegerAddr)
-	if err != nil {
-		log.Panic().Msgf("Got error while initializing jaeger agent: %v", err)
-	}
-	log.Info().Msg("Jaeger agent initialized")
 
 	log.Info().Msgf("Initializing consul agent [host: %v]...", *consulAddr)
 	registry, err := registry.NewClient(*consulAddr)
@@ -66,14 +56,21 @@ func main() {
 	log.Info().Msg("Consul agent initialized")
 
 	srv := &reservation.Server{
-		Tracer:      tracer,
-		Registry:    registry,
-		Port:        servPort,
-		IpAddr:      servIP,
-		MongoClient: mongoClient,
-		MemcClient:  memcClient,
+		TracerProvider: telemetry.TracerProvider,
+		Registry:       registry,
+		Port:           servPort,
+		IpAddr:         servIP,
+		MongoClient:    mongoClient,
+		MemcClient:     memcClient,
 	}
 
 	log.Info().Msg("Starting server...")
-	log.Fatal().Msg(srv.Run().Error())
+	return srv.Run(ctx)
+}
+
+func main() {
+	if err := observability.Run("reservation", run); err != nil {
+		log.Error().Err(err).Str("error.type", observability.ErrorType(err)).Msg("Service stopped")
+		os.Exit(1)
+	}
 }

@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/dialer"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	attractions "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/attractions/proto"
 	profile "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/profile/proto"
@@ -19,10 +21,9 @@ import (
 	search "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/search/proto"
 	user "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/user/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
-	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tracing"
 	_ "github.com/mbobakov/grpc-consul-resolver"
-	"github.com/opentracing/opentracing-go"
 	"github.com/rs/zerolog/log"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 )
 
@@ -41,16 +42,16 @@ type Server struct {
 	attractionsClient    attractions.AttractionsClient
 	reservationClient    reservation.ReservationClient
 
-	KnativeDns string
-	IpAddr     string
-	ConsulAddr string
-	Port       int
-	Tracer     opentracing.Tracer
-	Registry   *registry.Client
+	KnativeDns     string
+	IpAddr         string
+	ConsulAddr     string
+	Port           int
+	TracerProvider trace.TracerProvider
+	Registry       *registry.Client
 }
 
 // Run the server
-func (s *Server) Run() error {
+func (s *Server) Run(ctx context.Context) error {
 	if s.Port == 0 {
 		return fmt.Errorf("Server port must be set")
 	}
@@ -93,16 +94,16 @@ func (s *Server) Run() error {
 	log.Info().Msg("Successful")
 
 	log.Trace().Msg("frontend before mux")
-	mux := tracing.NewServeMux(s.Tracer)
-	mux.Handle("/", http.FileServer(http.FS(staticContent)))
-	mux.Handle("/hotels", http.HandlerFunc(s.searchHandler))
-	mux.Handle("/recommendations", http.HandlerFunc(s.recommendHandler))
-	mux.Handle("/user", http.HandlerFunc(s.userHandler))
-	mux.Handle("/review", http.HandlerFunc(s.reviewHandler))
-	mux.Handle("/restaurants", http.HandlerFunc(s.restaurantHandler))
-	mux.Handle("/museums", http.HandlerFunc(s.museumHandler))
-	mux.Handle("/cinema", http.HandlerFunc(s.cinemaHandler))
-	mux.Handle("/reservation", http.HandlerFunc(s.reservationHandler))
+	mux := http.NewServeMux()
+	mux.Handle("/", observability.HTTPHandler(s.TracerProvider, "/", http.FileServer(http.FS(staticContent))))
+	mux.Handle("/hotels", observability.HTTPHandler(s.TracerProvider, "/hotels", http.HandlerFunc(s.searchHandler)))
+	mux.Handle("/recommendations", observability.HTTPHandler(s.TracerProvider, "/recommendations", http.HandlerFunc(s.recommendHandler)))
+	mux.Handle("/user", observability.HTTPHandler(s.TracerProvider, "/user", http.HandlerFunc(s.userHandler)))
+	mux.Handle("/review", observability.HTTPHandler(s.TracerProvider, "/review", http.HandlerFunc(s.reviewHandler)))
+	mux.Handle("/restaurants", observability.HTTPHandler(s.TracerProvider, "/restaurants", http.HandlerFunc(s.restaurantHandler)))
+	mux.Handle("/museums", observability.HTTPHandler(s.TracerProvider, "/museums", http.HandlerFunc(s.museumHandler)))
+	mux.Handle("/cinema", observability.HTTPHandler(s.TracerProvider, "/cinema", http.HandlerFunc(s.cinemaHandler)))
+	mux.Handle("/reservation", observability.HTTPHandler(s.TracerProvider, "/reservation", http.HandlerFunc(s.reservationHandler)))
 
 	log.Trace().Msg("frontend starts serving")
 
@@ -114,10 +115,10 @@ func (s *Server) Run() error {
 	if tlsconfig != nil {
 		log.Info().Msg("Serving https")
 		srv.TLSConfig = tlsconfig
-		return srv.ListenAndServeTLS("x509/server_cert.pem", "x509/server_key.pem")
+		return observability.ServeHTTP(ctx, srv, true)
 	} else {
 		log.Info().Msg("Serving http")
-		return srv.ListenAndServe()
+		return observability.ServeHTTP(ctx, srv, false)
 	}
 }
 
@@ -192,11 +193,11 @@ func (s *Server) getGprcConn(name string) (*grpc.ClientConn, error) {
 	if s.KnativeDns != "" {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s.%s", s.ConsulAddr, name, s.KnativeDns),
-			dialer.WithTracer(s.Tracer))
+			dialer.WithTracerProvider(s.TracerProvider))
 	} else {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s", s.ConsulAddr, name),
-			dialer.WithTracer(s.Tracer),
+			dialer.WithTracerProvider(s.TracerProvider),
 			dialer.WithBalancer(s.Registry.Client),
 		)
 	}

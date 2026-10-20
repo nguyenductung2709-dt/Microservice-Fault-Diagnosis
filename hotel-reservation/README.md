@@ -65,15 +65,19 @@ The workload itself can be configured using optional enviroment variables. The a
 
 - GC: Environment variable GC controls the garbage collection target percentage of Golang runtime. The default value is 100. See [golang doc](https://pkg.go.dev/runtime/debug#SetGCPercent) for details.
 
-- JAEGER_SAMPLE_RATIO: Controls the fraction of requests traced. Docker Compose defaults to `1` (100%) for local exploration. Use `JAEGER_SAMPLE_RATIO=0.01 docker compose up -d` for 1% sampling. Executables run outside Compose retain their 1% default.
+- OTEL_TRACES_SAMPLER / OTEL_TRACES_SAMPLER_ARG: Native OpenTelemetry sampling. Compose defaults to `parentbased_traceidratio` and `1` (100%). Use `OTEL_TRACES_SAMPLER_ARG=0.01 docker compose up -d` for 1%. Incoming parent sampling decisions are preserved. Outside Compose, the default root sampling ratio is 1%.
 
-- JAEGER_ENDPOINT: Docker Compose sends traces directly to `http://jaeger:14268/api/traces` using Jaeger's HTTP collector. This avoids depending on the retired UDP agent. Override this environment variable to use a different compatible collector.
+- OTEL_EXPORTER_OTLP_ENDPOINT: Compose sends OTLP HTTP/protobuf traces to `http://jaeger:4318` (the exporter uses `/v1/traces`). A different compatible OTLP receiver can be supplied. `OTEL_TRACES_EXPORTER=none` disables export.
+
+- APP_VERSION / DEPLOYMENT_ENVIRONMENT: Set the application version and deployment environment consistently on logs and trace resources. Compose defaults to `dev` / `local`. For example, `APP_VERSION=rca-baseline docker compose up -d --build`.
 
 - MEMC_TIMEOUT: Environment variable MEMC_TIMEOUT controls the timeout value in seconds when communicating with memcached. Default is 2 seconds. We may need to increase this value in case of very high work loads.
 
 - LOG_LEVEL: Environment variable LOG_LEVEL controls the log verbosity. Valid values are: ERROR, WARNING, INFO, TRACE, DEBUG. Default value is INFO.
 
 Users may run `docker compose logs <service>` to check the corresponding configurations.
+
+All ten executables use the shared [observability package](observability/README.md) for resource identity, HTTP/gRPC context propagation, dependency spans, error classification, and graceful shutdown. OpenTracing, the Jaeger client SDK, `JAEGER_ENDPOINT`, `JAEGER_SAMPLE_RATIO`, and the old Jaeger address CLI flags have been retired. Legacy Kubernetes/OpenShift manifests must provide the new OTLP endpoint environment variable for their deployment; the updated Compose configuration provides it automatically.
 
 Open http://localhost:16686 to view traces. Make a request in the frontend, refresh Jaeger, select **frontend** under **Service**, and choose **Find Traces**. A hotel search spans frontend, search, geo, rate, reservation, and profile. Other services appear after requests that use them. Traces are stored in memory in this configuration and are lost when Jaeger restarts.
 

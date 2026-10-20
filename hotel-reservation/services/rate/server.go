@@ -11,15 +11,15 @@ import (
 	"time"
 
 	"github.com/bradfitz/gomemcache/memcache"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/rate/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
-	"github.com/opentracing/opentracing-go"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 )
@@ -32,17 +32,16 @@ type Server struct {
 
 	uuid string
 
-	Tracer      opentracing.Tracer
-	Port        int
-	IpAddr      string
-	MongoClient *mongo.Client
-	Registry    *registry.Client
-	MemcClient  *memcache.Client
+	TracerProvider trace.TracerProvider
+	Port           int
+	IpAddr         string
+	MongoClient    *mongo.Client
+	Registry       *registry.Client
+	MemcClient     *memcache.Client
 }
 
 // Run starts the server
-func (s *Server) Run() error {
-	opentracing.SetGlobalTracer(s.Tracer)
+func (s *Server) Run(ctx context.Context) error {
 
 	if s.Port == 0 {
 		return fmt.Errorf("server port must be set")
@@ -57,9 +56,7 @@ func (s *Server) Run() error {
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			PermitWithoutStream: true,
 		}),
-		grpc.UnaryInterceptor(
-			otgrpc.OpenTracingServerInterceptor(s.Tracer),
-		),
+		observability.GRPCServerOption(s.TracerProvider),
 	}
 
 	if tlsopt := tls.GetServerOpt(); tlsopt != nil {
@@ -81,7 +78,8 @@ func (s *Server) Run() error {
 	}
 	log.Info().Msg("Successfully registered in consul")
 
-	return srv.Serve(lis)
+	defer s.Shutdown()
+	return observability.ServeGRPC(ctx, srv, lis)
 }
 
 // Shutdown cleans up any processes
@@ -102,11 +100,11 @@ func (s *Server) GetRates(ctx context.Context, req *pb.Request) (*pb.Result, err
 		rateMap[hotelID] = struct{}{}
 	}
 	// first check memcached(get-multi)
-	memSpan, _ := opentracing.StartSpanFromContext(ctx, "memcached_get_multi_rate")
-	memSpan.SetTag("span.kind", "client")
+	_, memSpan := observability.StartDependency(ctx, "memcached_get_multi_rate", "memcached", "memcached-rate")
 
 	resMap, err := s.MemcClient.GetMulti(hotelIds)
-	memSpan.Finish()
+	observability.RecordError(memSpan, err)
+	memSpan.End()
 
 	var wg sync.WaitGroup
 	var mutex sync.Mutex
@@ -134,27 +132,27 @@ func (s *Server) GetRates(ctx context.Context, req *pb.Request) (*pb.Result, err
 				log.Trace().Msgf("memc miss, hotelId = %s", id)
 				log.Trace().Msg("memcached miss, set up mongo connection")
 
-				mongoSpan, _ := opentracing.StartSpanFromContext(ctx, "mongo_rate")
-				mongoSpan.SetTag("span.kind", "client")
+				mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_rate", "mongodb", "mongodb-rate")
 
 				// memcached miss, set up mongo connection
 				collection := s.MongoClient.Database("rate-db").Collection("inventory")
-				curr, err := collection.Find(context.TODO(), bson.D{})
+				curr, err := collection.Find(mongoCtx, bson.D{})
 				if err != nil {
-					log.Error().Msgf("Failed get rate data: ", err)
+					log.Error().Err(err).Msg("Failed get rate data")
 				}
 
 				tmpRatePlans := make(RatePlans, 0)
-				curr.All(context.TODO(), &tmpRatePlans)
+				err = curr.All(mongoCtx, &tmpRatePlans)
 				if err != nil {
-					log.Error().Msgf("Failed get rate data: ", err)
+					log.Error().Err(err).Msg("Failed get rate data")
 				}
 
-				mongoSpan.Finish()
+				observability.RecordError(mongoSpan, err)
+				mongoSpan.End()
 
 				memcStr := ""
 				if err != nil {
-					log.Panic().Msgf("Tried to find hotelId [%v], but got error", id, err.Error())
+					log.Panic().Err(err).Msgf("Tried to find hotelId [%v]", id)
 				} else {
 					for _, r := range tmpRatePlans {
 						mutex.Lock()

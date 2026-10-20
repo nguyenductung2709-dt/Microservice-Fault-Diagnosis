@@ -19,11 +19,20 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     # This image contains all service binaries; build it once for the whole stack.
-    build: .
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     image: deathstarbench/hotel-reservation:latest
     entrypoint: frontend
     ports:
@@ -43,8 +52,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: profile
@@ -65,8 +80,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: search
@@ -85,8 +106,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: geo
@@ -106,8 +133,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: rate
@@ -125,8 +158,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - MEMC_TIMEOUT
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
@@ -142,8 +181,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - MEMC_TIMEOUT
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
@@ -161,8 +206,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: recommendation
@@ -182,8 +233,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: user
@@ -203,8 +260,14 @@ services:
     environment:
       - TLS
       - GC
-      - JAEGER_SAMPLE_RATIO=${JAEGER_SAMPLE_RATIO:-1}
-      - JAEGER_ENDPOINT=${JAEGER_ENDPOINT:-http://jaeger:14268/api/traces}
+      - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
+      - OTEL_TRACES_SAMPLER_ARG=${OTEL_TRACES_SAMPLER_ARG:-1}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=${OTEL_TRACES_EXPORTER:-otlp}
+      - OTEL_RESOURCE_ATTRIBUTES
+      - SERVICE_VERSION=${APP_VERSION:-dev}
+      - DEPLOYMENT_ENVIRONMENT=${DEPLOYMENT_ENVIRONMENT:-local}
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: reservation

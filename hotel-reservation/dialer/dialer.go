@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
-	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
 	consul "github.com/hashicorp/consul/api"
-	opentracing "github.com/opentracing/opentracing-go"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 )
@@ -15,10 +15,10 @@ import (
 // DialOption allows optional config for dialer
 type DialOption func(name string) (grpc.DialOption, error)
 
-// WithTracer traces rpc calls
-func WithTracer(tracer opentracing.Tracer) DialOption {
+// WithTracerProvider traces RPC calls with native OpenTelemetry
+func WithTracerProvider(provider trace.TracerProvider) DialOption {
 	return func(name string) (grpc.DialOption, error) {
-		return grpc.WithUnaryInterceptor(otgrpc.OpenTracingClientInterceptor(tracer)), nil
+		return observability.GRPCClientOption(provider), nil
 	}
 }
 
@@ -34,8 +34,11 @@ func Dial(name string, opts ...DialOption) (*grpc.ClientConn, error) {
 
 	dialopts := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
+			// Servers use gRPC's default five-minute minimum. An omitted Time
+			// is clamped to ten seconds by WithKeepaliveParams and violates it.
+			Time:                5 * time.Minute,
 			Timeout:             120 * time.Second,
-			PermitWithoutStream: true,
+			PermitWithoutStream: false,
 		}),
 	}
 	if tlsopt := tls.GetDialOpt(); tlsopt != nil {

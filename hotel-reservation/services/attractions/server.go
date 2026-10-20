@@ -6,16 +6,16 @@ import (
 	"net"
 	"time"
 
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/attractions/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
 	"github.com/hailocab/go-geoindex"
-	opentracing "github.com/opentracing/opentracing-go"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 )
@@ -36,15 +36,15 @@ type Server struct {
 	indexC *geoindex.ClusteringIndex
 	uuid   string
 
-	Registry    *registry.Client
-	Tracer      opentracing.Tracer
-	Port        int
-	IpAddr      string
-	MongoClient *mongo.Client
+	Registry       *registry.Client
+	TracerProvider trace.TracerProvider
+	Port           int
+	IpAddr         string
+	MongoClient    *mongo.Client
 }
 
 // Run starts the server
-func (s *Server) Run() error {
+func (s *Server) Run(ctx context.Context) error {
 	if s.Port == 0 {
 		return fmt.Errorf("server port must be set")
 	}
@@ -74,9 +74,7 @@ func (s *Server) Run() error {
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			PermitWithoutStream: true,
 		}),
-		grpc.UnaryInterceptor(
-			otgrpc.OpenTracingServerInterceptor(s.Tracer),
-		),
+		observability.GRPCServerOption(s.TracerProvider),
 	}
 
 	if tlsopt := tls.GetServerOpt(); tlsopt != nil {
@@ -99,7 +97,8 @@ func (s *Server) Run() error {
 	}
 	log.Info().Msg("Successfully registered in consul")
 
-	return srv.Serve(lis)
+	defer s.Shutdown()
+	return observability.ServeGRPC(ctx, srv, lis)
 }
 
 // Shutdown cleans up any processes
@@ -111,17 +110,18 @@ func (s *Server) Shutdown() {
 func (s *Server) NearbyRest(ctx context.Context, req *pb.Request) (*pb.Result, error) {
 	log.Trace().Msgf("In Attractions NearbyRest")
 
-	mongoSpan, _ := opentracing.StartSpanFromContext(ctx, "mongo_restaurant")
-	mongoSpan.SetTag("span.kind", "client")
+	mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_restaurant", "mongodb", "mongodb-attractions")
+	defer mongoSpan.End()
 
 	c := s.MongoClient.Database("attractions-db").Collection("hotels")
 
-	curr, err := c.Find(context.TODO(), bson.M{"hotelId": req.HotelId})
+	curr, err := c.Find(mongoCtx, bson.M{"hotelId": req.HotelId})
 	if err != nil {
-		log.Error().Msgf("Failed get hotels: ", err)
+		log.Error().Err(err).Msg("Failed get hotels")
 	}
 	var hotelReqs []point
-	curr.All(context.TODO(), &hotelReqs)
+	err = curr.All(mongoCtx, &hotelReqs)
+	observability.RecordError(mongoSpan, err)
 
 	var hotelReq point
 
@@ -148,17 +148,18 @@ func (s *Server) NearbyRest(ctx context.Context, req *pb.Request) (*pb.Result, e
 func (s *Server) NearbyMus(ctx context.Context, req *pb.Request) (*pb.Result, error) {
 	log.Trace().Msgf("In Attractions NearbyMus")
 
-	mongoSpan, _ := opentracing.StartSpanFromContext(ctx, "mongo_museum")
-	mongoSpan.SetTag("span.kind", "client")
+	mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_museum", "mongodb", "mongodb-attractions")
+	defer mongoSpan.End()
 
 	c := s.MongoClient.Database("attractions-db").Collection("hotels")
 
-	curr, err := c.Find(context.TODO(), bson.M{"hotelId": req.HotelId})
+	curr, err := c.Find(mongoCtx, bson.M{"hotelId": req.HotelId})
 	if err != nil {
-		log.Error().Msgf("Failed get hotels: ", err)
+		log.Error().Err(err).Msg("Failed get hotels")
 	}
 	var hotelReqs []point
-	curr.All(context.TODO(), &hotelReqs)
+	err = curr.All(mongoCtx, &hotelReqs)
+	observability.RecordError(mongoSpan, err)
 
 	var hotelReq point
 
@@ -185,17 +186,18 @@ func (s *Server) NearbyMus(ctx context.Context, req *pb.Request) (*pb.Result, er
 func (s *Server) NearbyCinema(ctx context.Context, req *pb.Request) (*pb.Result, error) {
 	log.Trace().Msgf("In Attractions NearbyCinema")
 
-	mongoSpan, _ := opentracing.StartSpanFromContext(ctx, "mongo_cinema")
-	mongoSpan.SetTag("span.kind", "client")
+	mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_cinema", "mongodb", "mongodb-attractions")
+	defer mongoSpan.End()
 
 	c := s.MongoClient.Database("attractions-db").Collection("hotels")
 
-	curr, err := c.Find(context.TODO(), bson.M{"hotelId": req.HotelId})
+	curr, err := c.Find(mongoCtx, bson.M{"hotelId": req.HotelId})
 	if err != nil {
-		log.Error().Msgf("Failed get hotels: ", err)
+		log.Error().Err(err).Msg("Failed get hotels")
 	}
 	var hotelReqs []point
-	curr.All(context.TODO(), &hotelReqs)
+	err = curr.All(mongoCtx, &hotelReqs)
+	observability.RecordError(mongoSpan, err)
 
 	var hotelReq point
 
@@ -297,13 +299,13 @@ func newGeoIndex(client *mongo.Client) *geoindex.ClusteringIndex {
 	collection := client.Database("attractions-db").Collection("hotels")
 	curr, err := collection.Find(context.TODO(), bson.D{})
 	if err != nil {
-		log.Error().Msgf("Failed get hotels data: ", err)
+		log.Error().Err(err).Msg("Failed get hotels data")
 	}
 
 	var points []*point
 	curr.All(context.TODO(), &points)
 	if err != nil {
-		log.Error().Msgf("Failed get hotels data: ", err)
+		log.Error().Err(err).Msg("Failed get hotels data")
 	}
 
 	// add points to index
@@ -322,13 +324,13 @@ func newGeoIndexRest(client *mongo.Client) *geoindex.ClusteringIndex {
 	collection := client.Database("attractions-db").Collection("restaurants")
 	curr, err := collection.Find(context.TODO(), bson.D{})
 	if err != nil {
-		log.Error().Msgf("Failed get restaurant data: ", err)
+		log.Error().Err(err).Msg("Failed get restaurant data")
 	}
 
 	var points []*Restaurant
 	curr.All(context.TODO(), &points)
 	if err != nil {
-		log.Error().Msgf("Failed get restaurant data: ", err)
+		log.Error().Err(err).Msg("Failed get restaurant data")
 	}
 
 	// add points to index
@@ -347,13 +349,13 @@ func newGeoIndexMus(client *mongo.Client) *geoindex.ClusteringIndex {
 	collection := client.Database("attractions-db").Collection("museums")
 	curr, err := collection.Find(context.TODO(), bson.D{})
 	if err != nil {
-		log.Error().Msgf("Failed get restaurant data: ", err)
+		log.Error().Err(err).Msg("Failed get restaurant data")
 	}
 
 	var points []*Museum
 	curr.All(context.TODO(), &points)
 	if err != nil {
-		log.Error().Msgf("Failed get restaurant data: ", err)
+		log.Error().Err(err).Msg("Failed get restaurant data")
 	}
 
 	// add points to index
@@ -372,13 +374,13 @@ func newGeoIndexCinema(client *mongo.Client) *geoindex.ClusteringIndex {
 	collection := client.Database("attractions-db").Collection("cinemas")
 	curr, err := collection.Find(context.TODO(), bson.D{})
 	if err != nil {
-		log.Error().Msgf("Failed get cinema data: ", err)
+		log.Error().Err(err).Msg("Failed get cinema data")
 	}
 
 	var points []*Cinema
 	curr.All(context.TODO(), &points)
 	if err != nil {
-		log.Error().Msgf("Failed get cinema data: ", err)
+		log.Error().Err(err).Msg("Failed get cinema data")
 	}
 
 	// add points to index

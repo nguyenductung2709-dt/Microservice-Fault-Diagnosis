@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/bradfitz/gomemcache/memcache"
-	"github.com/opentracing/opentracing-go"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 )
@@ -39,17 +39,17 @@ func (s *Server) reservationCache() reservationCache {
 
 type mongoReservationStore struct{ db *mongo.Database }
 
-func (s mongoReservationStore) capacity(ctx context.Context, hotelID string) (int, error) {
-	span, ctx := opentracing.StartSpanFromContext(ctx, "mongodb_reservation_capacity")
-	defer span.Finish()
+func (s mongoReservationStore) capacity(ctx context.Context, hotelID string) (value int, err error) {
+	ctx, span := observability.StartDependency(ctx, "mongodb_reservation_capacity", "mongodb", "mongodb-reservation")
+	defer func() { observability.RecordError(span, err); span.End() }()
 	var capacity number
-	err := s.db.Collection("number").FindOne(ctx, bson.M{"hotelId": hotelID}).Decode(&capacity)
+	err = s.db.Collection("number").FindOne(ctx, bson.M{"hotelId": hotelID}).Decode(&capacity)
 	return capacity.Number, err
 }
 
-func (s mongoReservationStore) overlapping(ctx context.Context, hotelID, in, out string) ([]reservation, error) {
-	span, ctx := opentracing.StartSpanFromContext(ctx, "mongodb_reservation_counts")
-	defer span.Finish()
+func (s mongoReservationStore) overlapping(ctx context.Context, hotelID, in, out string) (rows []reservation, err error) {
+	ctx, span := observability.StartDependency(ctx, "mongodb_reservation_counts", "mongodb", "mongodb-reservation")
+	defer func() { observability.RecordError(span, err); span.End() }()
 	cursor, err := s.db.Collection("reservation").Find(ctx, bson.M{
 		"hotelId": hotelID, "inDate": bson.M{"$lt": out}, "outDate": bson.M{"$gt": in},
 	})
@@ -64,9 +64,9 @@ func (s mongoReservationStore) overlapping(ctx context.Context, hotelID, in, out
 	return bookings, nil
 }
 
-func (s mongoReservationStore) insert(ctx context.Context, booking reservation) error {
-	span, ctx := opentracing.StartSpanFromContext(ctx, "mongodb_reservation_insert")
-	defer span.Finish()
-	_, err := s.db.Collection("reservation").InsertOne(ctx, booking)
+func (s mongoReservationStore) insert(ctx context.Context, booking reservation) (err error) {
+	ctx, span := observability.StartDependency(ctx, "mongodb_reservation_insert", "mongodb", "mongodb-reservation")
+	defer func() { observability.RecordError(span, err); span.End() }()
+	_, err = s.db.Collection("reservation").InsertOne(ctx, booking)
 	return err
 }

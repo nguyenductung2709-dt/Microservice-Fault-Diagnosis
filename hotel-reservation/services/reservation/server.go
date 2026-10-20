@@ -9,14 +9,14 @@ import (
 	"time"
 
 	"github.com/bradfitz/gomemcache/memcache"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/reservation/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
-	"github.com/opentracing/opentracing-go"
 	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
@@ -31,12 +31,12 @@ type Server struct {
 
 	uuid string
 
-	Tracer      opentracing.Tracer
-	Port        int
-	IpAddr      string
-	MongoClient *mongo.Client
-	Registry    *registry.Client
-	MemcClient  *memcache.Client
+	TracerProvider trace.TracerProvider
+	Port           int
+	IpAddr         string
+	MongoClient    *mongo.Client
+	Registry       *registry.Client
+	MemcClient     *memcache.Client
 
 	// The supplied deployment runs one reservation replica. Reads and writes for
 	// each hotel share a lock so cache fills cannot race with a booking.
@@ -49,8 +49,7 @@ type Server struct {
 }
 
 // Run starts the server
-func (s *Server) Run() error {
-	opentracing.SetGlobalTracer(s.Tracer)
+func (s *Server) Run(ctx context.Context) error {
 
 	if s.Port == 0 {
 		return fmt.Errorf("server port must be set")
@@ -65,9 +64,7 @@ func (s *Server) Run() error {
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			PermitWithoutStream: true,
 		}),
-		grpc.UnaryInterceptor(
-			otgrpc.OpenTracingServerInterceptor(s.Tracer),
-		),
+		observability.GRPCServerOption(s.TracerProvider),
 	}
 
 	if tlsopt := tls.GetServerOpt(); tlsopt != nil {
@@ -91,7 +88,8 @@ func (s *Server) Run() error {
 	}
 	log.Info().Msg("Successfully registered in consul")
 
-	return srv.Serve(lis)
+	defer s.Shutdown()
+	return observability.ServeGRPC(ctx, srv, lis)
 }
 
 // Shutdown cleans up any processes
@@ -216,9 +214,10 @@ func (s *Server) loadInventory(ctx context.Context, hotelID string, nights []sta
 	cached := map[string]*memcache.Item{}
 	_, cacheUnreliable := s.cacheUnreliable.Load(hotelID)
 	if cache := s.reservationCache(); useCache && cache != nil && !cacheUnreliable {
-		span, _ := opentracing.StartSpanFromContext(ctx, "memcached_reservation_inventory_get_multi")
+		_, span := observability.StartDependency(ctx, "memcached_reservation_inventory_get_multi", "memcached", "memcached-reserve")
 		items, err := cache.GetMulti(keys)
-		span.Finish()
+		observability.RecordError(span, err)
+		span.End()
 		if err == nil {
 			cached = items
 		}

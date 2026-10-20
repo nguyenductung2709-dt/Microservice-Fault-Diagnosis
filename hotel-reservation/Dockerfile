@@ -1,4 +1,4 @@
-FROM golang:1.21 AS builder
+FROM golang:1.25.1 AS builder
 
 WORKDIR /workspace
 
@@ -11,10 +11,12 @@ COPY dialer/ dialer/
 COPY registry/ registry/
 COPY services/ services/
 COPY tls/ tls/
-COPY tracing/ tracing/
+COPY observability/ observability/
 COPY tune/ tune/
 
 COPY config.json config.json
 
-RUN CGO_ENABLED=0 GOOS=linux GO111MODULE=on go install -ldflags="-s -w" -mod=vendor ./cmd/...
+ARG APP_VERSION=dev
+
+RUN CGO_ENABLED=0 GOOS=linux GO111MODULE=on go install -ldflags="-s -w -X github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability.Version=${APP_VERSION}" -mod=vendor ./cmd/...
 

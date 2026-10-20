@@ -1,22 +1,22 @@
 package search
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"time"
 
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/dialer"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	geo "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/geo/proto"
 	rate "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/rate/proto"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/search/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
 	_ "github.com/mbobakov/grpc-consul-resolver"
-	opentracing "github.com/opentracing/opentracing-go"
 	"github.com/rs/zerolog/log"
-	context "golang.org/x/net/context"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 )
@@ -31,16 +31,16 @@ type Server struct {
 	rateClient rate.RateClient
 	uuid       string
 
-	Tracer     opentracing.Tracer
-	Port       int
-	IpAddr     string
-	ConsulAddr string
-	KnativeDns string
-	Registry   *registry.Client
+	TracerProvider trace.TracerProvider
+	Port           int
+	IpAddr         string
+	ConsulAddr     string
+	KnativeDns     string
+	Registry       *registry.Client
 }
 
 // Run starts the server
-func (s *Server) Run() error {
+func (s *Server) Run(ctx context.Context) error {
 	if s.Port == 0 {
 		return fmt.Errorf("server port must be set")
 	}
@@ -54,9 +54,7 @@ func (s *Server) Run() error {
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			PermitWithoutStream: true,
 		}),
-		grpc.UnaryInterceptor(
-			otgrpc.OpenTracingServerInterceptor(s.Tracer),
-		),
+		observability.GRPCServerOption(s.TracerProvider),
 	}
 
 	if tlsopt := tls.GetServerOpt(); tlsopt != nil {
@@ -85,7 +83,8 @@ func (s *Server) Run() error {
 	}
 	log.Info().Msg("Successfully registered in consul")
 
-	return srv.Serve(lis)
+	defer s.Shutdown()
+	return observability.ServeGRPC(ctx, srv, lis)
 }
 
 // Shutdown cleans up any processes
@@ -115,11 +114,11 @@ func (s *Server) getGprcConn(name string) (*grpc.ClientConn, error) {
 	if s.KnativeDns != "" {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s.%s", s.ConsulAddr, name, s.KnativeDns),
-			dialer.WithTracer(s.Tracer))
+			dialer.WithTracerProvider(s.TracerProvider))
 	} else {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s", s.ConsulAddr, name),
-			dialer.WithTracer(s.Tracer),
+			dialer.WithTracerProvider(s.TracerProvider),
 			dialer.WithBalancer(s.Registry.Client),
 		)
 	}

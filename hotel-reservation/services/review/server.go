@@ -3,6 +3,8 @@ package review
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
+	"go.opentelemetry.io/otel/trace"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -20,8 +22,6 @@ import (
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/review/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
-	"github.com/opentracing/opentracing-go"
 	"golang.org/x/net/context"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
@@ -37,18 +37,17 @@ const name = "srv-review"
 type Server struct {
 	pb.UnimplementedReviewServer
 
-	Tracer      opentracing.Tracer
-	Port        int
-	IpAddr      string
-	MongoClient *mongo.Client
-	Registry    *registry.Client
-	MemcClient  *memcache.Client
-	uuid        string
+	TracerProvider trace.TracerProvider
+	Port           int
+	IpAddr         string
+	MongoClient    *mongo.Client
+	Registry       *registry.Client
+	MemcClient     *memcache.Client
+	uuid           string
 }
 
 // Run starts the server
-func (s *Server) Run() error {
-	opentracing.SetGlobalTracer(s.Tracer)
+func (s *Server) Run(ctx context.Context) error {
 
 	if s.Port == 0 {
 		return fmt.Errorf("server port must be set")
@@ -63,9 +62,7 @@ func (s *Server) Run() error {
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
 			PermitWithoutStream: true,
 		}),
-		grpc.UnaryInterceptor(
-			otgrpc.OpenTracingServerInterceptor(s.Tracer),
-		),
+		observability.GRPCServerOption(s.TracerProvider),
 	}
 
 	if tlsopt := tls.GetServerOpt(); tlsopt != nil {
@@ -87,7 +84,8 @@ func (s *Server) Run() error {
 	}
 	log.Info().Msg("Successfully registered in consul")
 
-	return srv.Serve(lis)
+	defer s.Shutdown()
+	return observability.ServeGRPC(ctx, srv, lis)
 }
 
 // Shutdown cleans up any processes
@@ -116,32 +114,33 @@ func (s *Server) GetReviews(ctx context.Context, req *pb.Request) (*pb.Result, e
 
 	hotelId := req.HotelId
 
-	memSpan, _ := opentracing.StartSpanFromContext(ctx, "memcached_get_review")
-	memSpan.SetTag("span.kind", "client")
+	_, memSpan := observability.StartDependency(ctx, "memcached_get_review", "memcached", "memcached-review")
 	item, err := s.MemcClient.Get(hotelId)
-	memSpan.Finish()
+	observability.RecordError(memSpan, err)
+	memSpan.End()
 	if err != nil && err != memcache.ErrCacheMiss {
 		log.Panic().Msgf("Tried to get hotelId [%v], but got memmcached error = %s", hotelId, err)
 	} else {
 		if err == memcache.ErrCacheMiss {
-			mongoSpan, _ := opentracing.StartSpanFromContext(ctx, "mongo_review")
-			mongoSpan.SetTag("span.kind", "client")
+			mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_review", "mongodb", "mongodb-review")
+			defer mongoSpan.End()
 
 			//session := s.MongoSession.Copy()
 			//defer session.Close()
 			//c := session.DB("review-db").C("reviews")
 			c := s.MongoClient.Database("review-db").Collection("reviews")
 
-			curr, err := c.Find(context.TODO(), bson.M{"hotelId": hotelId})
+			curr, err := c.Find(mongoCtx, bson.M{"hotelId": hotelId})
 			if err != nil {
-				log.Error().Msgf("Failed get reviews: ", err)
+				log.Error().Err(err).Msg("Failed get reviews")
 			}
 
 			var reviewHelpers []ReviewHelper
 			//err = c.Find(bson.M{"hotelId": hotelId}).All(&reviewHelpers)
-			curr.All(context.TODO(), &reviewHelpers)
+			err = curr.All(mongoCtx, &reviewHelpers)
+			observability.RecordError(mongoSpan, err)
 			if err != nil {
-				log.Error().Msgf("Failed get hotels data: ", err)
+				log.Error().Err(err).Msg("Failed get hotels data")
 			}
 
 			for _, reviewHelper := range reviewHelpers {
@@ -156,7 +155,7 @@ func (s *Server) GetReviews(ctx context.Context, req *pb.Request) (*pb.Result, e
 
 			reviewJson, err := json.Marshal(reviews)
 			if err != nil {
-				log.Error().Msgf("Failed to marshal hotel [id: %v] with err:", hotelId, err)
+				log.Error().Err(err).Msgf("Failed to marshal hotel [id: %v]", hotelId)
 			}
 			memcStr := string(reviewJson)
 
