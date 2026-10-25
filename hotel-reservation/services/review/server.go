@@ -1,39 +1,31 @@
 package review
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
-	"go.opentelemetry.io/otel/trace"
-
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
-
-	// "io/ioutil"
 	"net"
-	// "os"
-	// "sort"
 	"time"
-	//"sync"
 
-	"github.com/rs/zerolog/log"
-
+	"github.com/bradfitz/gomemcache/memcache"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/review/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"golang.org/x/net/context"
+	"github.com/rs/zerolog"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
-
-	// "strings"
-
-	"github.com/bradfitz/gomemcache/memcache"
+	"google.golang.org/grpc/status"
 )
 
 const name = "srv-review"
 
-// Server implements the rate service
+// Server implements the review service
 type Server struct {
 	pb.UnimplementedReviewServer
 
@@ -44,6 +36,8 @@ type Server struct {
 	Registry       *registry.Client
 	MemcClient     *memcache.Client
 	uuid           string
+	store          reviewStore
+	cache          reviewCache
 }
 
 // Run starts the server
@@ -75,14 +69,17 @@ func (s *Server) Run(ctx context.Context) error {
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
 	if err != nil {
-		log.Fatal().Msgf("failed to listen: %v", err)
+		return fmt.Errorf("listen for review RPCs: %w", err)
 	}
+
+	defer lis.Close()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("Review service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -97,7 +94,7 @@ type ReviewHelper struct {
 	ReviewId    string    `bson:"reviewId"`
 	HotelId     string    `bson:"hotelId"`
 	Name        string    `bson:"name"`
-	Rating      float32   `bson:"rating"`
+	Rating      float32   `bson:"rating,truncate"`
 	Description string    `bson:"description"`
 	Image       *pb.Image `bson:"images"`
 }
@@ -107,70 +104,84 @@ type ImageHelper struct {
 	Default bool   `bson:"default"`
 }
 
-func (s *Server) GetReviews(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-
-	res := new(pb.Result)
-	reviews := make([]*pb.ReviewComm, 0)
-
-	hotelId := req.HotelId
-
-	_, memSpan := observability.StartDependency(ctx, "memcached_get_review", "memcached", "memcached-review")
-	item, err := s.MemcClient.Get(hotelId)
-	observability.RecordError(memSpan, err)
-	memSpan.End()
-	if err != nil && err != memcache.ErrCacheMiss {
-		log.Panic().Msgf("Tried to get hotelId [%v], but got memmcached error = %s", hotelId, err)
-	} else {
-		if err == memcache.ErrCacheMiss {
-			mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_review", "mongodb", "mongodb-review")
-			defer mongoSpan.End()
-
-			//session := s.MongoSession.Copy()
-			//defer session.Close()
-			//c := session.DB("review-db").C("reviews")
-			c := s.MongoClient.Database("review-db").Collection("reviews")
-
-			curr, err := c.Find(mongoCtx, bson.M{"hotelId": hotelId})
-			if err != nil {
-				log.Error().Err(err).Msg("Failed get reviews")
-			}
-
-			var reviewHelpers []ReviewHelper
-			//err = c.Find(bson.M{"hotelId": hotelId}).All(&reviewHelpers)
-			err = curr.All(mongoCtx, &reviewHelpers)
-			observability.RecordError(mongoSpan, err)
-			if err != nil {
-				log.Error().Err(err).Msg("Failed get hotels data")
-			}
-
-			for _, reviewHelper := range reviewHelpers {
-				revComm := pb.ReviewComm{
-					ReviewId:    reviewHelper.ReviewId,
-					Name:        reviewHelper.Name,
-					Rating:      reviewHelper.Rating,
-					Description: reviewHelper.Description,
-					Images:      reviewHelper.Image}
-				reviews = append(reviews, &revComm)
-			}
-
-			reviewJson, err := json.Marshal(reviews)
-			if err != nil {
-				log.Error().Err(err).Msgf("Failed to marshal hotel [id: %v]", hotelId)
-			}
-			memcStr := string(reviewJson)
-
-			s.MemcClient.Set(&memcache.Item{Key: hotelId, Value: []byte(memcStr)})
-		} else {
-			reviewsStr := string(item.Value)
-			log.Trace().Msgf("memc hit with %v", reviewsStr)
-			if err := json.Unmarshal([]byte(reviewsStr), &reviews); err != nil {
-				log.Panic().Msgf("Failed to unmarshal reviews: %s", err)
+func (s *Server) GetReviews(ctx context.Context, req *pb.Request) (result *pb.Result, err error) {
+	started := time.Now()
+	cacheStatus, writeFailed := "not_checked", false
+	fallback := false
+	defer func() {
+		level, event, outcome := zerolog.InfoLevel, "review.lookup.completed", "success"
+		returned := 0
+		if result != nil {
+			returned = len(result.Reviews)
+		}
+		if returned == 0 {
+			outcome = "empty"
+		}
+		if err != nil {
+			level, event, outcome = zerolog.ErrorLevel, "review.lookup.failed", "error"
+			switch status.Code(err) {
+			case codes.InvalidArgument:
+				level, outcome = zerolog.WarnLevel, "rejected"
+			case codes.Canceled:
+				level, outcome = zerolog.InfoLevel, "canceled"
 			}
 		}
+		logger := observability.Logger(ctx)
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "get_reviews").Str("outcome", outcome).
+			Int("returned_review_count", returned).Str("cache.status", cacheStatus).Bool("cache_fallback", fallback).Bool("cache_write_failed", writeFailed).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Review lookup outcome")
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
 	}
+	if req == nil || req.HotelId == "" {
+		return nil, status.Error(codes.InvalidArgument, "hotel identifier is required")
+	}
+	cache := s.reviewCache()
+	cacheStatus = "disabled"
+	if cache != nil {
+		cacheCtx, finish := reviewDependency(ctx, "memcached_get_review", "memcached", "memcached-review", true)
+		item, cacheErr := cache.Get(req.HotelId)
+		finish(cacheErr)
+		switch {
+		case errors.Is(cacheErr, memcache.ErrCacheMiss):
+			cacheStatus = "miss"
+		case cacheErr != nil:
+			cacheStatus, fallback = "error", true
+		default:
+			var reviews []*pb.ReviewComm
+			if item != nil && json.Unmarshal(item.Value, &reviews) == nil && validCachedReviews(reviews) {
+				cacheStatus = "hit"
+				return &pb.Result{Reviews: reviews}, nil
+			}
+			cacheStatus, fallback = "invalid", true
+			logger := observability.Logger(cacheCtx)
+			logger.Warn().Str("event", "cache.entries.invalid").Str("operation", "decode_review_cache").Str("dependency.name", "memcached-review").
+				Bool("fallback", true).Msg("Invalid review cache entry; reading MongoDB")
+		}
+	}
+	reviews, loadErr := s.loadReviews(ctx, req.HotelId)
+	if loadErr != nil {
+		return nil, reviewRPCError(loadErr)
+	}
+	if cache != nil {
+		writeFailed = !writeCachedReviews(ctx, cache, req.HotelId, reviews)
+	}
+	return &pb.Result{Reviews: reviews}, nil
+}
 
-	//reviewsEmpty := make([]*pb.ReviewComm, 0)
-
-	res.Reviews = reviews
-	return res, nil
+func validCachedReviews(reviews []*pb.ReviewComm) bool {
+	if reviews == nil {
+		return false
+	}
+	for _, review := range reviews {
+		if review == nil {
+			return false
+		}
+	}
+	return true
 }

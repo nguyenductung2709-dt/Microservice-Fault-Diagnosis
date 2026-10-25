@@ -70,6 +70,14 @@ Credentials load from MongoDB into memory at startup. `user.data.loaded` reports
 
 User logging checks run with `go test -race -mod=vendor ./services/user ./cmd/user`. The optional real-MongoDB test requires `USER_TEST_MONGO_ADDR=localhost:27017` (or another reachable MongoDB address) and runs with `go test -race -mod=vendor ./services/user -run TestUserDataLoggingIntegration -count=1 -v`. It covers loaded, empty, and malformed records in a temporary database and preserves application credentials.
 
+## Review service logging
+
+The review service emits `review.lookup.completed` or `review.lookup.failed` for each lookup, with operation, outcome, duration, returned review count, `cache.status` (`hit`, `miss`, `error`, `invalid`, `disabled`, or `not_checked`), `cache_fallback`, and `cache_write_failed`. Empty review lists are normal `info`/`empty` outcomes. Invalid input is `warn`/`rejected`; cancellations are `info`/`canceled`; other lookup failures are `error`/`error`.
+
+Cache and MongoDB errors emit `dependency.failed` on their actual dependency spans. Expected cache misses are not failures. Unavailable or corrupt caches fall back to MongoDB instead of panicking; invalid entries emit `cache.entries.invalid`. Cache write/encoding failures do not discard successfully loaded reviews. Database read/decoding failures return sanitized, classified RPC errors and are never cached. Empty results are cached as `[]`. MongoDB rating doubles permit the expected precision conversion to the protobuf's float32 field. Review content, guest names, hotel/review identifiers, image URLs, connection strings, and raw errors are excluded from application events. Startup, seed, and shutdown events also use structured fields; the existing seed insertion behavior is preserved.
+
+Run `go test -race -mod=vendor ./services/review ./cmd/review` for regression checks, including actual gRPC requests and span correlation with controlled storage fixtures. The optional real-storage test requires `REVIEW_TEST_MONGO_ADDR` and `REVIEW_TEST_MEMC_ADDR`, and runs with `go test -race -mod=vendor ./services/review -run TestReviewStorageLoggingIntegration -count=1 -v`. It exercises database reads/decoding, cache round trips, corrupt cache fallback, empty results, and invalid database records using temporary data.
+
 ## Validation
 
 Requires Go 1.24 or newer. The Docker image uses Go 1.25.1, and dependencies are pinned in `go.mod` and vendored.

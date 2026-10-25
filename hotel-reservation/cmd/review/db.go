@@ -3,9 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/rs/zerolog/log"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"time"
 )
 
 type Review struct {
@@ -22,7 +23,8 @@ type Image struct {
 	Default bool   `bson:"default"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
+func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(), error) {
+	logger := observability.Logger(ctx)
 
 	newReviews := []interface{}{
 		&Review{
@@ -82,26 +84,39 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	}
 
 	uri := fmt.Sprintf("mongodb://%s", url)
-	log.Info().Msgf("Attempting connection to %v", uri)
 
 	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err := mongo.Connect(ctx, opts)
 	if err != nil {
-		log.Panic().Msg(err.Error())
+		logger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-review").Str("operation", "mongodb_review_connect").Str("error.type", observability.ErrorType(err)).Msg("Could not initialize review database client")
+		return nil, nil, fmt.Errorf("initialize review database client: %w", err)
 	}
-	log.Info().Msg("Successfully connected to MongoDB")
-
-	collection := client.Database("review-db").Collection("reviews")
-	_, err = collection.InsertMany(context.TODO(), newReviews)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into rate DB")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			log.Fatal().Msg(err.Error())
+	logger.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "mongodb-review").Msg("Review database client initialized")
+	closeClient := func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := client.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("dependency.name", "mongodb-review").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect review database client")
 		}
 	}
 
+	collection := client.Database("review-db").Collection("reviews")
+	seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	seedCtx, span := observability.StartDependency(seedCtx, "mongodb_review_seed", "mongodb", "mongodb-review")
+	started := time.Now()
+	defer span.End()
+	_, err = collection.InsertMany(seedCtx, newReviews)
+	if err != nil {
+		observability.RecordError(span, err)
+		dependencyLogger := observability.Logger(seedCtx)
+		dependencyLogger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-review").Str("operation", "mongodb_review_seed").
+			Str("error.type", observability.ErrorType(err)).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not seed review data")
+		closeClient()
+		return nil, nil, fmt.Errorf("seed review data: %w", err)
+	}
+	dependencyLogger := observability.Logger(seedCtx)
+	dependencyLogger.Info().Str("event", "database.seed.completed").Str("dependency.name", "mongodb-review").Int("seed_record_count", len(newReviews)).
+		Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Review seed data is ready")
+	return client, closeClient, nil
 }
