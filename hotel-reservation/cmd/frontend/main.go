@@ -32,7 +32,6 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 
 	servPort, _ := strconv.Atoi(result["FrontendPort"])
 	servIP := result["FrontendIP"]
-	knativeDNS := result["KnativeDomainName"]
 
 	var (
 		consulAddr = flag.String("consuladdr", result["consulAddress"], "Consul address")
@@ -47,7 +46,6 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	log.Info().Msg("Consul agent initialized")
 
 	srv := &frontend.Server{
-		KnativeDns:     knativeDNS,
 		Registry:       registry,
 		TracerProvider: telemetry.TracerProvider,
 		IpAddr:         servIP,

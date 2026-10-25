@@ -2,34 +2,24 @@
 
 The application implements a hotel reservation service, build with Go and gRPC, and starting from the open-source project https://github.com/harlow/go-micro-services. The initial project is extended in several ways, including adding back-end in-memory and persistent databases, adding a recommender system for obtaining hotel recommendations, and adding the functionality to place a hotel reservation. 
 
-<!-- ## Application Structure -->
+The supported deployment is Docker Compose. The application provides hotel search, recommendations, authentication, reservations, reviews, and nearby attractions. Services use Go/gRPC, MongoDB, Memcached, Consul, and native OpenTelemetry tracing to Jaeger.
 
-<!-- ![Social Network Architecture](socialNet_arch.png) -->
+## Requirements
 
-Supported actions: 
-* Get profile and rates of nearby hotels available during given time periods
-* Recommend hotels based on user provided metrics
-* Place reservations
+- Docker with Docker Compose v2.
+- Go 1.24 or newer for local development and tests. The Docker image includes Go 1.25.1 and vendored dependencies.
+- Optional load testing: an external wrk2 executable and LuaSocket.
 
-## Pre-requirements
-- Docker
-- Docker-compose
-- luarocks (apt-get install luarocks)
-- luasocket (luarocks install luasocket)
+## Running the application
 
-## Running the hotel reservation application
-### Before you start
-- Install Docker and Docker Compose.
-- Make sure exposed ports in docker-compose files are available
-- Consider which platform you want to use (docker-compose/openshift/kubernetes)
-    - Build the required images using the proper method
-        - In case of docker-compose => docker-compose build
-        - In case of Openshift => run the build script according to the readme.
-        - In case of kubernetes => run the build script according to the readme.
+Build the shared image once, then start the stack:
 
-### Running the containers
-##### Docker-compose
-Start docker containers by running `docker compose up -d`. All images will be pulled from Docker Hub. In order to run `docker compose` with images built from the `Dockerfile`, run `docker compose up -d --build`.
+```bash
+docker compose build frontend
+docker compose up -d --no-build
+```
+
+All ten application services use the same image with different entrypoints. MongoDB data persists in named Docker volumes.
 
 The frontend is available at http://localhost:5001. The host port defaults to 5001 to avoid conflicts with local services on port 5000. To choose another host port, run `HOTEL_HTTP_PORT=5002 docker compose up -d --build`. The frontend continues to listen on port 5000 inside Docker; use the chosen host port for local API requests and workload generation.
 
@@ -77,21 +67,32 @@ The workload itself can be configured using optional enviroment variables. The a
 
 Users may run `docker compose logs <service>` to check the corresponding configurations.
 
-All ten executables use the shared [observability package](observability/README.md) for resource identity, HTTP/gRPC context propagation, dependency spans, error classification, and graceful shutdown. OpenTracing, the Jaeger client SDK, `JAEGER_ENDPOINT`, `JAEGER_SAMPLE_RATIO`, and the old Jaeger address CLI flags have been retired. Legacy Kubernetes/OpenShift manifests must provide the new OTLP endpoint environment variable for their deployment; the updated Compose configuration provides it automatically.
+All ten executables use the shared [observability package](observability/README.md) for resource identity, HTTP/gRPC context propagation, dependency spans, error classification, and graceful shutdown. OpenTracing, the Jaeger client SDK, `JAEGER_ENDPOINT`, `JAEGER_SAMPLE_RATIO`, and the old Jaeger address CLI flags have been retired. Compose provides the OTLP endpoint environment variable automatically.
 
 Open http://localhost:16686 to view traces. Make a request in the frontend, refresh Jaeger, select **frontend** under **Service**, and choose **Find Traces**. A hotel search spans frontend, search, geo, rate, reservation, and profile. Other services appear after requests that use them. Traces are stored in memory in this configuration and are lost when Jaeger restarts.
 
-##### Openshift
-Read the Readme file in Openshift directory.
-
-##### Kubernetes
-Read the Readme file in Kubernetes directory.
-
-#### workload generation
+## Workload generation
 ```bash
-../wrk2/wrk -D exp -t <num-threads> -c <num-conns> -d <duration> -L -s ./wrk2/scripts/hotel-reservation/mixed-workload_type_1.lua http://x.x.x.x:5000 -R <reqs-per-sec>
+../wrk2/wrk -D exp -t <num-threads> -c <num-conns> -d <duration> -L -s ./wrk2/scripts/hotel-reservation/mixed-workload_type_1.lua http://localhost:5001 -R <reqs-per-sec>
 ```
 
-### Questions and contact
+## Repository layout
 
-You are welcome to submit a pull request if you find a bug or have extended the application in an interesting way. For any questions please contact us at: <microservices-bench-L@list.cornell.edu>
+- `cmd/`: service executables and the sample database seeds used at startup.
+- `services/`: service implementations, protobuf APIs, embedded frontend, and tests.
+- `observability/`: shared logging/tracing runtime and documentation.
+- `dialer/`, `registry/`, `tls/`, `tune/`: shared transport and runtime configuration.
+- `vendor/`: pinned dependencies for offline Go builds and tests.
+- `.bingo/`: pinned tools used to regenerate protobuf code with `make proto`.
+- `wrk2/scripts/hotel-reservation/`: hotel workload for RCA experiments.
+
+The unused legacy JSON asset package, generic wrk examples, and alternative deployment manifests have been removed. Active sample data lives in `cmd/*/db.go`.
+
+## Development
+
+```bash
+make help
+go test -race -mod=vendor ./...
+```
+
+The shared [observability documentation](observability/README.md) describes the logging contract and optional real-storage integration checks. The application derives from [DeathStarBench](https://github.com/delimitrou/DeathStarBench) and [go-micro-services](https://github.com/harlow/go-micro-services); retain the bundled license when redistributing it.

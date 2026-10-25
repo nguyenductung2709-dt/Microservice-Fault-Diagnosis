@@ -40,7 +40,6 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 
 	servPort, _ := strconv.Atoi(result["SearchPort"])
 	servIP := result["SearchIP"]
-	knativeDNS := result["KnativeDomainName"]
 
 	var (
 		consulAddr = flag.String("consulAddr", result["consulAddress"], "Consul address")
@@ -58,7 +57,6 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 		Port:           servPort,
 		IpAddr:         servIP,
 		ConsulAddr:     *consulAddr,
-		KnativeDns:     knativeDNS,
 		Registry:       registry,
 	}
 

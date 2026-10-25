@@ -2,10 +2,7 @@ services:
   consul:
     image: hashicorp/consul:latest
     ports:
-      - "8300:8300"
-      - "8400:8400"
       - "8500:8500"
-      - "8600:53/udp"
     restart: always
     deploy:
       replicas: 1
@@ -284,14 +281,7 @@ services:
   jaeger:
     image: jaegertracing/all-in-one:latest
     ports:
-      - "14269"
-      - "5778:5778"
-      - "14268:14268"
-      - "14267"
       - "16686:16686"
-      - "5775:5775/udp"
-      - "6831:6831/udp"
-      - "6832:6832/udp"
     restart: always
     deploy:
       replicas: 1

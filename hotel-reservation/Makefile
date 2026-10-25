@@ -1,3 +1,5 @@
+.DEFAULT_GOAL := help
+
 include .bingo/Variables.mk
 
 DOWNLOAD_DIR = /tmp
@@ -16,20 +18,18 @@ help: ## Display this help.
 
 .PHONY: proto
 proto: protoc-plugins ## Generates proto buffer code
-	for f in services/**/proto/*.proto; do \
+	for f in services/*/proto/*.proto; do \
 		$(PROTOC_BIN) --go_out=. --go_opt=paths=source_relative \
 			--go-grpc_out=. --go-grpc_opt=paths=source_relative \
+			--plugin=protoc-gen-go=$(PROTOC_GEN_GO) \
+			--plugin=protoc-gen-go-grpc=$(PROTOC_GEN_GO_GRPC) \
 			$$f; \
 	done
 
-.PHONY: data
-data:
-	go-bindata -o data/bindata.go -pkg data data/*.json
-
 .PHONY: run
-run: ## Runs the application using docker-compose
-	docker-compose build
-	docker-compose up --remove-orphans
+run: ## Builds and runs the application using Docker Compose
+	docker compose build frontend
+	docker compose up --no-build
 
 .PHONY: bin
 bin: ## Creates bin directory
@@ -38,7 +38,6 @@ bin: ## Creates bin directory
 .PHONY: clean 
 clean: ## Removes all binaries in bin directory
 	rm -rf $(BIN_DIR)
-	rm -f $(GOBIN)/protoc-gen-go
 
 .PHONY: protoc
 protoc: bin $(PROTOC_GEN_GO) ## Downloads protoc compiler
@@ -47,6 +46,4 @@ protoc: bin $(PROTOC_GEN_GO) ## Downloads protoc compiler
 	mv -f $(DOWNLOAD_DIR)/$(PROTOC_PACKAGE)/bin/protoc $(BIN_DIR)
 
 .PHONY: protoc-plugins
-protoc-plugins: protoc $(PROTOC_GEN_GO) $(PROTOC_GEN_GO_GRPC) ## Copies the protoc plugin
-	cp -f $(PROTOC_GEN_GO) $(GOBIN)/protoc-gen-go
-	cp -f $(PROTOC_GEN_GO_GRPC) $(GOBIN)/protoc-gen-go-grpc
+protoc-plugins: protoc $(PROTOC_GEN_GO) $(PROTOC_GEN_GO_GRPC) ## Installs pinned protobuf plugins

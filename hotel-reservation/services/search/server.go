@@ -37,7 +37,6 @@ type Server struct {
 	Port           int
 	IpAddr         string
 	ConsulAddr     string
-	KnativeDns     string
 	Registry       *registry.Client
 }
 
@@ -115,18 +114,12 @@ func (s *Server) initRateClient(name string) error {
 }
 
 func (s *Server) getGprcConn(name string) (*grpc.ClientConn, error) {
-	if s.KnativeDns != "" {
-		return dialer.Dial(
-			fmt.Sprintf("consul://%s/%s.%s", s.ConsulAddr, name, s.KnativeDns),
-			dialer.WithTracerProvider(s.TracerProvider), withDependencyLogging(name))
-	} else {
-		return dialer.Dial(
-			fmt.Sprintf("consul://%s/%s", s.ConsulAddr, name),
-			dialer.WithTracerProvider(s.TracerProvider),
-			withDependencyLogging(name),
-			dialer.WithBalancer(s.Registry.Client),
-		)
-	}
+	return dialer.Dial(
+		fmt.Sprintf("consul://%s/%s", s.ConsulAddr, name),
+		dialer.WithTracerProvider(s.TracerProvider),
+		withDependencyLogging(name),
+		dialer.WithBalancer(s.Registry.Client),
+	)
 }
 
 // Nearby returns ids of nearby hotels ordered by ranking algo
