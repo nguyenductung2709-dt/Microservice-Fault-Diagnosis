@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io/ioutil"
 	"os"
-
 	"strconv"
 
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
@@ -19,21 +19,28 @@ import (
 func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
 
-	log.Info().Msg("Reading config...")
+	log.Info().Str("event", "configuration.loading").Msg("Loading recommendation configuration")
 	jsonFile, err := os.Open("config.json")
 	if err != nil {
-		log.Error().Msgf("Got error while reading config: %v", err)
+		return fmt.Errorf("read recommendation configuration: %w", err)
 	}
 
 	defer jsonFile.Close()
 
-	byteValue, _ := ioutil.ReadAll(jsonFile)
+	byteValue, err := ioutil.ReadAll(jsonFile)
+	if err != nil {
+		return fmt.Errorf("read recommendation configuration: %w", err)
+	}
 
 	var result map[string]string
-	json.Unmarshal([]byte(byteValue), &result)
+	if err := json.Unmarshal(byteValue, &result); err != nil {
+		return fmt.Errorf("decode recommendation configuration: %w", err)
+	}
 
-	log.Info().Msg("Initializing DB connection...")
-	mongoClient, mongoClose := initializeDatabase(result["RecommendMongoAddress"])
+	mongoClient, mongoClose, err := initializeDatabase(ctx, result["RecommendMongoAddress"])
+	if err != nil {
+		return err
+	}
 	defer mongoClose()
 
 	servPort, _ := strconv.Atoi(result["RecommendPort"])
@@ -44,12 +51,11 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	)
 	flag.Parse()
 
-	log.Info().Msgf("Initializing consul agent [host: %v]...", *consulAddr)
 	registry, err := registry.NewClient(*consulAddr)
 	if err != nil {
-		log.Panic().Msgf("Got error while initializing consul agent: %v", err)
+		return fmt.Errorf("initialize recommendation service discovery: %w", err)
 	}
-	log.Info().Msg("Consul agent initialized")
+	log.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "consul").Msg("Service discovery client initialized")
 
 	srv := &recommendation.Server{
 		Port:           servPort,
@@ -59,13 +65,12 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 		MongoClient:    mongoClient,
 	}
 
-	log.Info().Msg("Starting server...")
 	return srv.Run(ctx)
 }
 
 func main() {
 	if err := observability.Run("recommendation", run); err != nil {
-		log.Error().Err(err).Str("error.type", observability.ErrorType(err)).Msg("Service stopped")
+		log.Error().Str("event", "service.exit").Str("error.type", observability.ErrorType(err)).Msg("Recommendation service exited with an error")
 		os.Exit(1)
 	}
 }

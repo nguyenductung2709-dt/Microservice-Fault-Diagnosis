@@ -78,6 +78,14 @@ Cache and MongoDB errors emit `dependency.failed` on their actual dependency spa
 
 Run `go test -race -mod=vendor ./services/review ./cmd/review` for regression checks, including actual gRPC requests and span correlation with controlled storage fixtures. The optional real-storage test requires `REVIEW_TEST_MONGO_ADDR` and `REVIEW_TEST_MEMC_ADDR`, and runs with `go test -race -mod=vendor ./services/review -run TestReviewStorageLoggingIntegration -count=1 -v`. It exercises database reads/decoding, cache round trips, corrupt cache fallback, empty results, and invalid database records using temporary data.
 
+## Recommendation service logging
+
+Recommendation lookups emit `recommendation.lookup.completed` or `recommendation.lookup.failed`, with operation, outcome, duration, candidate/returned hotel counts, and the allowlisted `recommendation.criterion` (`distance`, `rating`, `price`, or `invalid`). Empty results are normal `info`/`empty` outcomes. Unsupported criteria and invalid distance coordinates return `InvalidArgument` and log `warn`/`rejected`; cancellations log `info`/`canceled`; expired requests and unavailable recommendation data log `error`/`error`. Valid distance, rating, price, and tied-result behavior is preserved. Request coordinates, raw invalid criteria, hotel identifiers/details, connection strings, and raw errors are excluded from events.
+
+The in-memory dataset loads once at startup. `recommendation.data.loaded` reports distinct hotel count; MongoDB read/decoding failures emit `dependency.failed` with operation `mongodb_recommendation_load` and stop startup without publishing partial data. Loading/seeding uses bounded contexts and dependency spans. Startup, seed, and shutdown events use structured fields; existing seed insertion behavior is preserved.
+
+Run `go test -race -mod=vendor ./services/recommendation ./cmd/recommendation` for logging, ranking/tie, validation, correlation, and failure checks. The optional real-MongoDB test requires `RECOMMENDATION_TEST_MONGO_ADDR` and runs with `go test -race -mod=vendor ./services/recommendation -run TestRecommendationDataLoggingIntegration -count=1 -v`; it uses a temporary database to exercise loaded, empty, and malformed data.
+
 ## Validation
 
 Requires Go 1.24 or newer. The Docker image uses Go 1.25.1, and dependencies are pinned in `go.mod` and vendored.

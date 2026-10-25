@@ -4,8 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -18,8 +19,8 @@ type Hotel struct {
 	HPrice float64 `bson:"price"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
-	log.Info().Msg("Generating test data...")
+func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(), error) {
+	logger := observability.Logger(ctx)
 
 	newHotels := []interface{}{
 		Hotel{"1", 37.7867, -122.4112, 109.00, 150.00},
@@ -64,25 +65,39 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	}
 
 	uri := fmt.Sprintf("mongodb://%s", url)
-	log.Info().Msgf("Attempting connection to %v", uri)
 
 	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err := mongo.Connect(ctx, opts)
 	if err != nil {
-		log.Panic().Msg(err.Error())
+		logger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-recommendation").Str("operation", "mongodb_recommendation_connect").Str("error.type", observability.ErrorType(err)).Msg("Could not initialize recommendation database client")
+		return nil, nil, fmt.Errorf("initialize recommendation database client: %w", err)
 	}
-	log.Info().Msg("Successfully connected to MongoDB")
-
-	collection := client.Database("recommendation-db").Collection("recommendation")
-	_, err = collection.InsertMany(context.TODO(), newHotels)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into recommendation DB")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			log.Fatal().Msg(err.Error())
+	logger.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "mongodb-recommendation").Msg("Recommendation database client initialized")
+	closeClient := func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := client.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("dependency.name", "mongodb-recommendation").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect recommendation database client")
 		}
 	}
+
+	collection := client.Database("recommendation-db").Collection("recommendation")
+	seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	seedCtx, span := observability.StartDependency(seedCtx, "mongodb_recommendation_seed", "mongodb", "mongodb-recommendation")
+	started := time.Now()
+	defer span.End()
+	_, err = collection.InsertMany(seedCtx, newHotels)
+	if err != nil {
+		observability.RecordError(span, err)
+		dependencyLogger := observability.Logger(seedCtx)
+		dependencyLogger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-recommendation").Str("operation", "mongodb_recommendation_seed").
+			Str("error.type", observability.ErrorType(err)).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not seed recommendation data")
+		closeClient()
+		return nil, nil, fmt.Errorf("seed recommendation data: %w", err)
+	}
+	dependencyLogger := observability.Logger(seedCtx)
+	dependencyLogger.Info().Str("event", "database.seed.completed").Str("dependency.name", "mongodb-recommendation").Int("seed_record_count", len(newHotels)).
+		Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Recommendation seed data is ready")
+	return client, closeClient, nil
 }

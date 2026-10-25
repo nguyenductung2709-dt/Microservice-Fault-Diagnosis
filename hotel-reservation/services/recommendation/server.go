@@ -13,12 +13,14 @@ import (
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
 	"github.com/hailocab/go-geoindex"
-	"github.com/rs/zerolog/log"
+	"github.com/rs/zerolog"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 )
 
 const name = "srv-recommendation"
@@ -44,7 +46,14 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	if s.hotels == nil {
-		s.hotels = loadRecommendations(s.MongoClient)
+		if s.MongoClient == nil {
+			return fmt.Errorf("recommendation database is not initialized")
+		}
+		hotels, err := loadRecommendations(ctx, s.MongoClient.Database("recommendation-db").Collection("recommendation"))
+		if err != nil {
+			return fmt.Errorf("load recommendation data: %w", err)
+		}
+		s.hotels = hotels
 	}
 
 	s.uuid = uuid.New().String()
@@ -69,14 +78,17 @@ func (s *Server) Run(ctx context.Context) error {
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
 	if err != nil {
-		log.Fatal().Msgf("failed to listen: %v", err)
+		return fmt.Errorf("listen for recommendation RPCs: %w", err)
 	}
+
+	defer lis.Close()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("Recommendation service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -87,10 +99,60 @@ func (s *Server) Shutdown() {
 	s.Registry.Deregister(s.uuid)
 }
 
-// GiveRecommendation returns recommendations within a given requirement.
-func (s *Server) GetRecommendations(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	res := new(pb.Result)
-	log.Trace().Msgf("GetRecommendations")
+// GetRecommendations returns recommendations within a given requirement.
+func (s *Server) GetRecommendations(ctx context.Context, req *pb.Request) (result *pb.Result, err error) {
+	started := time.Now()
+	criterion := "invalid"
+	defer func() {
+		level, event, outcome := zerolog.InfoLevel, "recommendation.lookup.completed", "success"
+		returned := 0
+		if result != nil {
+			returned = len(result.HotelIds)
+		}
+		if returned == 0 {
+			outcome = "empty"
+		}
+		if err != nil {
+			level, event, outcome = zerolog.ErrorLevel, "recommendation.lookup.failed", "error"
+			switch status.Code(err) {
+			case codes.InvalidArgument:
+				level, outcome = zerolog.WarnLevel, "rejected"
+			case codes.Canceled:
+				level, outcome = zerolog.InfoLevel, "canceled"
+			}
+		}
+		logger := observability.Logger(ctx)
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "get_recommendations").Str("outcome", outcome).
+			Str("recommendation.criterion", criterion).Int("candidate_hotel_count", len(s.hotels)).Int("returned_hotel_count", returned).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Recommendation lookup outcome")
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "recommendation request is required")
+	}
+	switch req.Require {
+	case "dis":
+		criterion = "distance"
+	case "rate":
+		criterion = "rating"
+	case "price":
+		criterion = "price"
+	default:
+		return nil, status.Error(codes.InvalidArgument, "supported recommendation criterion is required")
+	}
+	if req.Require == "dis" && !validCoordinates(req.Lat, req.Lon) {
+		return nil, status.Error(codes.InvalidArgument, "valid latitude and longitude are required")
+	}
+	if s.hotels == nil {
+		return nil, status.Error(codes.Unavailable, "recommendation data is not initialized")
+	}
+	res := &pb.Result{HotelIds: []string{}}
 	require := req.Require
 	if require == "dis" {
 		p1 := &geoindex.GeoPoint{
@@ -143,33 +205,54 @@ func (s *Server) GetRecommendations(ctx context.Context, req *pb.Request) (*pb.R
 				res.HotelIds = append(res.HotelIds, hotel.HId)
 			}
 		}
-	} else {
-		log.Warn().Msgf("Wrong require parameter: %v", require)
 	}
 
 	return res, nil
 }
 
-// loadRecommendations loads hotel recommendations from mongodb.
-func loadRecommendations(client *mongo.Client) map[string]Hotel {
-	collection := client.Database("recommendation-db").Collection("recommendation")
-	curr, err := collection.Find(context.TODO(), bson.D{})
+// loadRecommendations loads the in-memory dataset once at startup. Failed reads
+// or decoding never publish a partially populated map.
+func loadRecommendations(ctx context.Context, collection *mongo.Collection) (result map[string]Hotel, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ctx, span := observability.StartDependency(ctx, "mongodb_recommendation_load", "mongodb", "mongodb-recommendation")
+	started := time.Now()
+	defer func() {
+		defer span.End()
+		observability.RecordError(span, err)
+		logger := observability.Logger(ctx)
+		if err != nil {
+			level := zerolog.ErrorLevel
+			if observability.ErrorType(err) == "canceled" {
+				level = zerolog.InfoLevel
+			}
+			logger.WithLevel(level).Str("event", "dependency.failed").Str("operation", "mongodb_recommendation_load").
+				Str("dependency.name", "mongodb-recommendation").Str("db.system.name", "mongodb").Str("error.type", observability.ErrorType(err)).
+				Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not load recommendation data")
+			return
+		}
+		logger.Info().Str("event", "recommendation.data.loaded").Str("operation", "mongodb_recommendation_load").Str("dependency.name", "mongodb-recommendation").
+			Str("outcome", "success").Int("loaded_record_count", len(result)).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Recommendation data loaded")
+	}()
+	cursor, err := collection.Find(ctx, bson.D{})
 	if err != nil {
-		log.Error().Err(err).Msg("Failed get hotels data")
+		return nil, err
 	}
-
+	defer cursor.Close(ctx)
 	var hotels []Hotel
-	curr.All(context.TODO(), &hotels)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get hotels data")
+	if err = cursor.All(ctx, &hotels); err != nil {
+		return nil, err
 	}
-
-	profiles := make(map[string]Hotel)
+	result = make(map[string]Hotel, len(hotels))
 	for _, hotel := range hotels {
-		profiles[hotel.HId] = hotel
+		result[hotel.HId] = hotel
 	}
+	return result, nil
+}
 
-	return profiles
+func validCoordinates(lat, lon float64) bool {
+	return !math.IsNaN(lat) && !math.IsNaN(lon) && !math.IsInf(lat, 0) && !math.IsInf(lon, 0) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
 }
 
 type Hotel struct {
