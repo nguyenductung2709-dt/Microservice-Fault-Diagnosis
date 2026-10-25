@@ -3,9 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/rs/zerolog/log"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"time"
 )
 
 type Restaurant struct {
@@ -31,7 +32,8 @@ type point struct {
 	Plon float64 `bson:"lon"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
+func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(), error) {
+	logger := observability.Logger(ctx)
 
 	newPoints := []interface{}{
 		point{"1", 37.7867, -122.4112},
@@ -61,40 +63,52 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	}
 
 	uri := fmt.Sprintf("mongodb://%s", url)
-	log.Info().Msgf("Attempting connection to %v", uri)
 
 	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err := mongo.Connect(ctx, opts)
 	if err != nil {
-		log.Panic().Msg(err.Error())
+		logger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-attractions").Str("operation", "mongodb_attractions_connect").Str("error.type", observability.ErrorType(err)).Msg("Could not initialize attractions database client")
+		return nil, nil, fmt.Errorf("initialize attractions database client: %w", err)
 	}
-	log.Info().Msg("Successfully connected to MongoDB")
-
-	collectionH := client.Database("attractions-db").Collection("hotels")
-	_, err = collectionH.InsertMany(context.TODO(), newPoints)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into museum DB")
-
-	collectionR := client.Database("attractions-db").Collection("restaurants")
-	_, err = collectionR.InsertMany(context.TODO(), newRestaurants)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into restaurant DB")
-
-	collectionM := client.Database("attractions-db").Collection("museums")
-	_, err = collectionM.InsertMany(context.TODO(), newMuseums)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into museum DB")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			log.Fatal().Msg(err.Error())
+	logger.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "mongodb-attractions").Msg("Attractions database client initialized")
+	closeClient := func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := client.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("dependency.name", "mongodb-attractions").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect attractions database client")
 		}
 	}
 
+	for _, seed := range []struct {
+		category string
+		rows     []interface{}
+	}{
+		{"hotels", newPoints}, {"restaurants", newRestaurants}, {"museums", newMuseums},
+	} {
+		if err := seedCollection(ctx, client.Database("attractions-db").Collection(seed.category), seed.category, seed.rows); err != nil {
+			closeClient()
+			return nil, nil, fmt.Errorf("seed attractions data: %w", err)
+		}
+	}
+	return client, closeClient, nil
+}
+
+func seedCollection(ctx context.Context, collection *mongo.Collection, category string, rows []interface{}) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ctx, span := observability.StartDependency(ctx, "mongodb_attractions_seed", "mongodb", "mongodb-attractions")
+	defer span.End()
+	started := time.Now()
+	_, err := collection.InsertMany(ctx, rows)
+	observability.RecordError(span, err)
+	logger := observability.Logger(ctx)
+	if err != nil {
+		logger.Error().Str("event", "dependency.failed").Str("operation", "mongodb_attractions_seed").Str("dependency.name", "mongodb-attractions").
+			Str("attraction.category", category).Str("error.type", observability.ErrorType(err)).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not seed attractions data")
+		return err
+	}
+	logger.Info().Str("event", "database.seed.completed").Str("dependency.name", "mongodb-attractions").Str("attraction.category", category).
+		Int("seed_record_count", len(rows)).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Attractions seed data is ready")
+	return nil
 }

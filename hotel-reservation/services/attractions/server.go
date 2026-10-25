@@ -2,7 +2,9 @@ package attractions
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net"
 	"time"
 
@@ -12,12 +14,13 @@ import (
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
 	"github.com/hailocab/go-geoindex"
-	"github.com/rs/zerolog/log"
-	"go.mongodb.org/mongo-driver/bson"
+	"github.com/rs/zerolog"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -35,6 +38,7 @@ type Server struct {
 	indexM *geoindex.ClusteringIndex
 	indexC *geoindex.ClusteringIndex
 	uuid   string
+	store  hotelStore
 
 	Registry       *registry.Client
 	TracerProvider trace.TracerProvider
@@ -49,20 +53,23 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("server port must be set")
 	}
 
-	if s.indexH == nil {
-		s.indexH = newGeoIndex(s.MongoClient)
-	}
-
-	if s.indexR == nil {
-		s.indexR = newGeoIndexRest(s.MongoClient)
-	}
-
-	if s.indexM == nil {
-		s.indexM = newGeoIndexMus(s.MongoClient)
-	}
-
-	if s.indexC == nil {
-		s.indexC = newGeoIndexCinema(s.MongoClient)
+	for _, target := range []struct {
+		category string
+		index    **geoindex.ClusteringIndex
+	}{
+		{"hotels", &s.indexH}, {"restaurants", &s.indexR}, {"museums", &s.indexM}, {"cinemas", &s.indexC},
+	} {
+		if *target.index != nil {
+			continue
+		}
+		if s.MongoClient == nil {
+			return fmt.Errorf("attractions database is not initialized")
+		}
+		index, err := loadAttractionIndex(ctx, s.MongoClient.Database("attractions-db").Collection(target.category), target.category)
+		if err != nil {
+			return fmt.Errorf("load attractions index: %w", err)
+		}
+		*target.index = index
 	}
 
 	s.uuid = uuid.New().String()
@@ -91,11 +98,14 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to listen: %v", err)
 	}
 
+	defer lis.Close()
+
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("Attractions service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -106,290 +116,78 @@ func (s *Server) Shutdown() {
 	s.Registry.Deregister(s.uuid)
 }
 
-// NearbyRest returns all restaurants close to the hotel.
+// NearbyRest returns restaurants close to the hotel.
 func (s *Server) NearbyRest(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	log.Trace().Msgf("In Attractions NearbyRest")
-
-	mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_restaurant", "mongodb", "mongodb-attractions")
-	defer mongoSpan.End()
-
-	c := s.MongoClient.Database("attractions-db").Collection("hotels")
-
-	curr, err := c.Find(mongoCtx, bson.M{"hotelId": req.HotelId})
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get hotels")
-	}
-	var hotelReqs []point
-	err = curr.All(mongoCtx, &hotelReqs)
-	observability.RecordError(mongoSpan, err)
-
-	var hotelReq point
-
-	for _, hotelHelper := range hotelReqs {
-		hotelReq = hotelHelper
-	}
-
-	var (
-		points = s.getNearbyPointsRest(ctx, float64(hotelReq.Plat), float64(hotelReq.Plon))
-		res    = &pb.Result{}
-	)
-
-	log.Trace().Msgf("restaurants after getNearbyPoints, len = %d", len(points))
-
-	for _, p := range points {
-		log.Trace().Msgf("In restaurants Nearby return restaurantId = %s", p.Id())
-		res.AttractionIds = append(res.AttractionIds, p.Id())
-	}
-
-	return res, nil
+	return s.nearby(ctx, req, "restaurants", "mongo_restaurant", s.indexR)
 }
 
-// NearbyMus returns all museums close to the hotel.
+// NearbyMus returns museums close to the hotel.
 func (s *Server) NearbyMus(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	log.Trace().Msgf("In Attractions NearbyMus")
-
-	mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_museum", "mongodb", "mongodb-attractions")
-	defer mongoSpan.End()
-
-	c := s.MongoClient.Database("attractions-db").Collection("hotels")
-
-	curr, err := c.Find(mongoCtx, bson.M{"hotelId": req.HotelId})
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get hotels")
-	}
-	var hotelReqs []point
-	err = curr.All(mongoCtx, &hotelReqs)
-	observability.RecordError(mongoSpan, err)
-
-	var hotelReq point
-
-	for _, hotelHelper := range hotelReqs {
-		hotelReq = hotelHelper
-	}
-
-	var (
-		points = s.getNearbyPointsMus(ctx, float64(hotelReq.Plat), float64(hotelReq.Plon))
-		res    = &pb.Result{}
-	)
-
-	log.Trace().Msgf("museums after getNearbyPoints, len = %d", len(points))
-
-	for _, p := range points {
-		log.Trace().Msgf("In museums Nearby return museumId = %s", p.Id())
-		res.AttractionIds = append(res.AttractionIds, p.Id())
-	}
-
-	return res, nil
+	return s.nearby(ctx, req, "museums", "mongo_museum", s.indexM)
 }
 
-// NearbyCinema returns all cinemas close to the hotel.
+// NearbyCinema returns cinemas close to the hotel.
 func (s *Server) NearbyCinema(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	log.Trace().Msgf("In Attractions NearbyCinema")
-
-	mongoCtx, mongoSpan := observability.StartDependency(ctx, "mongo_cinema", "mongodb", "mongodb-attractions")
-	defer mongoSpan.End()
-
-	c := s.MongoClient.Database("attractions-db").Collection("hotels")
-
-	curr, err := c.Find(mongoCtx, bson.M{"hotelId": req.HotelId})
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get hotels")
-	}
-	var hotelReqs []point
-	err = curr.All(mongoCtx, &hotelReqs)
-	observability.RecordError(mongoSpan, err)
-
-	var hotelReq point
-
-	for _, hotelHelper := range hotelReqs {
-		hotelReq = hotelHelper
-	}
-
-	var (
-		points = s.getNearbyPointsCinema(ctx, float64(hotelReq.Plat), float64(hotelReq.Plon))
-		res    = &pb.Result{}
-	)
-
-	log.Trace().Msgf("cinemas after getNearbyPoints, len = %d", len(points))
-
-	for _, p := range points {
-		log.Trace().Msgf("In cinemas Nearby return cinemaId = %s", p.Id())
-		res.AttractionIds = append(res.AttractionIds, p.Id())
-	}
-
-	return res, nil
+	return s.nearby(ctx, req, "cinemas", "mongo_cinema", s.indexC)
 }
 
-func (s *Server) getNearbyPointsHotel(ctx context.Context, lat, lon float64) []geoindex.Point {
-	log.Trace().Msgf("In geo getNearbyPoints, lat = %f, lon = %f", lat, lon)
-
-	center := &geoindex.GeoPoint{
-		Pid:  "",
-		Plat: lat,
-		Plon: lon,
+func (s *Server) nearby(ctx context.Context, req *pb.Request, category, operation string, index *geoindex.ClusteringIndex) (result *pb.Result, err error) {
+	started := time.Now()
+	hotelFound := false
+	defer func() {
+		level, event, outcome := zerolog.InfoLevel, "attractions.lookup.completed", "success"
+		returned := 0
+		if result != nil {
+			returned = len(result.AttractionIds)
+		}
+		if returned == 0 {
+			outcome = "empty"
+		}
+		if err != nil {
+			level, event, outcome = zerolog.ErrorLevel, "attractions.lookup.failed", "error"
+			switch status.Code(err) {
+			case codes.InvalidArgument:
+				level, outcome = zerolog.WarnLevel, "rejected"
+			case codes.Canceled:
+				level, outcome = zerolog.InfoLevel, "canceled"
+			}
+		}
+		logger := observability.Logger(ctx)
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "nearby_lookup").Str("attraction.category", category).
+			Str("outcome", outcome).Bool("hotel_found", hotelFound).Int("returned_attraction_count", returned).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Attractions lookup outcome")
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
 	}
-
-	return s.indexH.KNearest(
-		center,
-		maxSearchResults,
-		geoindex.Km(maxSearchRadius), func(p geoindex.Point) bool {
-			return true
-		},
-	)
-}
-
-func (s *Server) getNearbyPointsRest(ctx context.Context, lat, lon float64) []geoindex.Point {
-	log.Trace().Msgf("In geo getNearbyPointsRest, lat = %f, lon = %f", lat, lon)
-
-	center := &geoindex.GeoPoint{
-		Pid:  "",
-		Plat: lat,
-		Plon: lon,
+	if req == nil || req.HotelId == "" {
+		return nil, status.Error(codes.InvalidArgument, "hotel identifier is required")
 	}
-
-	return s.indexR.KNearest(
-		center,
-		maxSearchResults,
-		geoindex.Km(maxSearchRadius), func(p geoindex.Point) bool {
-			return true
-		},
-	)
-}
-
-func (s *Server) getNearbyPointsMus(ctx context.Context, lat, lon float64) []geoindex.Point {
-	log.Trace().Msgf("In geo getNearbyPointsMus, lat = %f, lon = %f", lat, lon)
-
-	center := &geoindex.GeoPoint{
-		Pid:  "",
-		Plat: lat,
-		Plon: lon,
+	if index == nil {
+		return nil, status.Error(codes.Unavailable, "attractions index is not initialized")
 	}
-
-	return s.indexM.KNearest(
-		center,
-		maxSearchResults,
-		geoindex.Km(maxSearchRadius), func(p geoindex.Point) bool {
-			return true
-		},
-	)
-}
-
-func (s *Server) getNearbyPointsCinema(ctx context.Context, lat, lon float64) []geoindex.Point {
-	log.Trace().Msgf("In geo getNearbyPointsCinema, lat = %f, lon = %f", lat, lon)
-
-	center := &geoindex.GeoPoint{
-		Pid:  "",
-		Plat: lat,
-		Plon: lon,
+	hotel, loadErr := s.loadHotel(ctx, operation, category, req.HotelId)
+	if errors.Is(loadErr, mongo.ErrNoDocuments) {
+		return &pb.Result{AttractionIds: []string{}}, nil
 	}
-
-	return s.indexC.KNearest(
-		center,
-		maxSearchResults,
-		geoindex.Km(maxSearchRadius), func(p geoindex.Point) bool {
-			return true
-		},
-	)
-}
-
-// newGeoIndex returns a geo index with points loaded
-func newGeoIndex(client *mongo.Client) *geoindex.ClusteringIndex {
-	log.Trace().Msg("new geo newGeoIndex")
-
-	collection := client.Database("attractions-db").Collection("hotels")
-	curr, err := collection.Find(context.TODO(), bson.D{})
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get hotels data")
+	if loadErr != nil {
+		return nil, attractionsRPCError(loadErr)
 	}
-
-	var points []*point
-	curr.All(context.TODO(), &points)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get hotels data")
-	}
-
-	// add points to index
-	index := geoindex.NewClusteringIndex()
+	hotelFound = true
+	points := index.KNearest(&geoindex.GeoPoint{Plat: hotel.Plat, Plon: hotel.Plon}, maxSearchResults, geoindex.Km(maxSearchRadius), func(geoindex.Point) bool { return true })
+	result = &pb.Result{AttractionIds: make([]string, 0, len(points))}
 	for _, point := range points {
-		index.Add(point)
+		result.AttractionIds = append(result.AttractionIds, point.Id())
 	}
-
-	return index
+	return result, nil
 }
 
-// newGeoIndexRest returns a geo index with points loaded
-func newGeoIndexRest(client *mongo.Client) *geoindex.ClusteringIndex {
-	log.Trace().Msg("new geo newGeoIndexRest")
-
-	collection := client.Database("attractions-db").Collection("restaurants")
-	curr, err := collection.Find(context.TODO(), bson.D{})
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get restaurant data")
-	}
-
-	var points []*Restaurant
-	curr.All(context.TODO(), &points)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get restaurant data")
-	}
-
-	// add points to index
-	index := geoindex.NewClusteringIndex()
-	for _, point := range points {
-		index.Add(point)
-	}
-
-	return index
-}
-
-// newGeoIndexMus returns a geo index with points loaded
-func newGeoIndexMus(client *mongo.Client) *geoindex.ClusteringIndex {
-	log.Trace().Msg("new geo newGeoIndexMus")
-
-	collection := client.Database("attractions-db").Collection("museums")
-	curr, err := collection.Find(context.TODO(), bson.D{})
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get restaurant data")
-	}
-
-	var points []*Museum
-	curr.All(context.TODO(), &points)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get restaurant data")
-	}
-
-	// add points to index
-	index := geoindex.NewClusteringIndex()
-	for _, point := range points {
-		index.Add(point)
-	}
-
-	return index
-}
-
-// newGeoIndexCinema returns a geo index with points loaded
-func newGeoIndexCinema(client *mongo.Client) *geoindex.ClusteringIndex {
-	log.Trace().Msg("new geo newGeoIndexCinema")
-
-	collection := client.Database("attractions-db").Collection("cinemas")
-	curr, err := collection.Find(context.TODO(), bson.D{})
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get cinema data")
-	}
-
-	var points []*Cinema
-	curr.All(context.TODO(), &points)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get cinema data")
-	}
-
-	// add points to index
-	index := geoindex.NewClusteringIndex()
-	for _, point := range points {
-		index.Add(point)
-	}
-
-	return index
+func validCoordinates(lat, lon float64) bool {
+	return !math.IsNaN(lat) && !math.IsNaN(lon) && !math.IsInf(lat, 0) && !math.IsInf(lon, 0) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
 }
 
 type point struct {

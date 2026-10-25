@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io/ioutil"
 	"os"
 	"strconv"
@@ -12,75 +13,64 @@ import (
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/attractions"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tune"
-
 	"github.com/rs/zerolog/log"
-	// "github.com/bradfitz/gomemcache/memcache"
 )
 
 func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
 
-	log.Info().Msg("Reading config...")
+	log.Info().Str("event", "configuration.loading").Msg("Loading attractions configuration")
 	jsonFile, err := os.Open("config.json")
 	if err != nil {
-		log.Error().Msgf("Got error while reading config: %v", err)
+		return fmt.Errorf("read attractions configuration: %w", err)
 	}
 
 	defer jsonFile.Close()
 
-	byteValue, _ := ioutil.ReadAll(jsonFile)
+	byteValue, err := ioutil.ReadAll(jsonFile)
+	if err != nil {
+		return fmt.Errorf("read attractions configuration: %w", err)
+	}
 
 	var result map[string]string
-	json.Unmarshal([]byte(byteValue), &result)
+	if err := json.Unmarshal(byteValue, &result); err != nil {
+		return fmt.Errorf("decode attractions configuration: %w", err)
+	}
 
-	log.Info().Msgf("Read database URL: %v", result["AttractionsMongoAddress"])
-	log.Info().Msg("Initializing DB connection...")
-	mongo_session, mongoClose := initializeDatabase(result["AttractionsMongoAddress"])
+	mongoClient, mongoClose, err := initializeDatabase(ctx, result["AttractionsMongoAddress"])
+	if err != nil {
+		return err
+	}
 	defer mongoClose()
-	log.Info().Msg("Successfull")
 
-	// log.Info().Msgf("Read attractions memcashed address: %v", result["AttractionsMemcAddress"])
-	// log.Info().Msg("Initializing Memcashed client...")
-	// memc_client := memcache.New(result["AttractionsMemcAddress"])
-	// memc_client.Timeout = time.Second * 2
-	// memc_client.MaxIdleConns = 512
-	// memc_client := tune.NewMemCClient2(result["AttractionsMemcAddress"])
-	// log.Info().Msg("Successfull")
-
-	serv_port, _ := strconv.Atoi(result["AttractionsPort"])
-	serv_ip := result["AttractionsIP"]
-	log.Info().Msgf("Read target port: %v", serv_port)
-	log.Info().Msgf("Read consul address: %v", result["consulAddress"])
+	servPort, _ := strconv.Atoi(result["AttractionsPort"])
+	servIP := result["AttractionsIP"]
 
 	var (
-		// port       = flag.Int("port", 8081, "The server port")
-		consuladdr = flag.String("consuladdr", result["consulAddress"], "Consul address")
+		consulAddr = flag.String("consuladdr", result["consulAddress"], "Consul address")
 	)
 	flag.Parse()
 
-	log.Info().Msgf("Initializing consul agent [host: %v]...", *consuladdr)
-	registry, err := registry.NewClient(*consuladdr)
+	registry, err := registry.NewClient(*consulAddr)
 	if err != nil {
-		log.Panic().Msgf("Got error while initializing consul agent: %v", err)
+		return fmt.Errorf("initialize attractions service discovery: %w", err)
 	}
-	log.Info().Msg("Consul agent initialized")
+	log.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "consul").Msg("Service discovery client initialized")
 
-	srv := attractions.Server{
+	srv := &attractions.Server{
+		Port:           servPort,
+		IpAddr:         servIP,
 		TracerProvider: telemetry.TracerProvider,
-		// Port:     *port,
-		Registry:    registry,
-		Port:        serv_port,
-		IpAddr:      serv_ip,
-		MongoClient: mongo_session,
+		Registry:       registry,
+		MongoClient:    mongoClient,
 	}
 
-	log.Info().Msg("Starting server...")
 	return srv.Run(ctx)
 }
 
 func main() {
 	if err := observability.Run("attractions", run); err != nil {
-		log.Error().Err(err).Str("error.type", observability.ErrorType(err)).Msg("Service stopped")
+		log.Error().Str("event", "service.exit").Str("error.type", observability.ErrorType(err)).Msg("Attractions service exited with an error")
 		os.Exit(1)
 	}
 }

@@ -34,13 +34,13 @@ The old OpenTracing/Jaeger SDKs and their environment variables have been remove
 - `GRPCServerOption` and `GRPCClientOption` install the official OpenTelemetry stats handlers and consistent `error.type` classification. RPC messages are not captured.
 - `StartDependency` creates a client span with `db.system.name`, `server.address`, and `dependency.name`. Pass the returned context to the dependency call, call `RecordError` with its result, then end the span.
 - `ErrorType` classifies errors as `timeout`, `canceled`, `unavailable`, `invalid_argument`, `unauthenticated`, `permission_denied`, `not_found`, `conflict`, `resource_exhausted`, or `internal`. A Memcached miss is `cache_miss`; `RecordError` treats expected cache misses and absent MongoDB documents as normal dependency outcomes.
-- `Logger(ctx)` returns a logger enriched with the current `trace_id` and `span_id`. Service-specific application events and centralized log collection are subsequent milestones.
+- `Logger(ctx)` returns a logger enriched with the current `trace_id` and `span_id`. Service-specific events are implemented across all ten services; centralized log collection is not configured.
 
 All ten services have native HTTP/gRPC instrumentation. Existing MongoDB/Memcached spans use the shared dependency helper. Database reads in the hotel-search path propagate their dependency context, including concurrent profile/rate lookups. No metrics SDK or log exporter is initialized in this milestone.
 
 ## Structured log contract
 
-`NewLogger` writes one JSON object per line to stdout in the service runtime. Each event includes `timestamp` (UTC RFC3339 with fractional seconds), `level`, `message`, and the six identity fields above (`host.name` included). Writes through a shared logger are synchronized. Existing zerolog calls inherit JSON formatting once `Run` initializes the runtime; service-specific messages still need a separate instrumentation pass. Third-party output, `fmt.Print`, standard-library logging, and package initialization before `Run` are outside this contract.
+`NewLogger` writes one JSON object per line to stdout in the service runtime. Each event includes `timestamp` (UTC RFC3339 with fractional seconds), `level`, `message`, and the six identity fields above (`host.name` included). Writes through a shared logger are synchronized. Existing zerolog calls inherit JSON formatting once `Run` initializes the runtime; service-specific event contracts are described below. Third-party output, `fmt.Print`, standard-library logging, and package initialization before `Run` are outside this contract.
 
 Use `logger := observability.Logger(ctx)` followed by `logger.Info().Str("event", "booking.created").Msg("Booking created")`. The helper honors a zerolog logger attached to the context, otherwise it uses the process logger. Pass the current operation's context: a dependency context produces the dependency span ID. Valid unsampled spans still supply correlation IDs, although their traces may not be stored. Background events without a span omit both IDs. The helper does not automatically redact arbitrary application messages; callers must choose safe fields.
 
@@ -85,6 +85,14 @@ Recommendation lookups emit `recommendation.lookup.completed` or `recommendation
 The in-memory dataset loads once at startup. `recommendation.data.loaded` reports distinct hotel count; MongoDB read/decoding failures emit `dependency.failed` with operation `mongodb_recommendation_load` and stop startup without publishing partial data. Loading/seeding uses bounded contexts and dependency spans. Startup, seed, and shutdown events use structured fields; existing seed insertion behavior is preserved.
 
 Run `go test -race -mod=vendor ./services/recommendation ./cmd/recommendation` for logging, ranking/tie, validation, correlation, and failure checks. The optional real-MongoDB test requires `RECOMMENDATION_TEST_MONGO_ADDR` and runs with `go test -race -mod=vendor ./services/recommendation -run TestRecommendationDataLoggingIntegration -count=1 -v`; it uses a temporary database to exercise loaded, empty, and malformed data.
+
+## Attractions service logging
+
+Restaurant, museum, and cinema RPCs emit `attractions.lookup.completed` or `attractions.lookup.failed`, with the allowlisted `attraction.category`, operation, outcome, duration, `hotel_found`, and returned attraction count. Empty nearby searches and missing hotels are normal `info`/`empty` results; missing hotels no longer trigger a search around zero coordinates. Invalid requests log `warn`/`rejected`; cancellations log `info`/`canceled`; unavailable indexes and database/decoding failures return sanitized, classified RPC errors and log `error`/`error`. The existing 10 km radius, five-result limit, and per-category indexes are preserved.
+
+Hotel reads and startup index loads emit `dependency.failed` on MongoDB dependency spans, identifying the operation and category. Successful hotel/restaurant/museum/cinema index loads emit `attractions.index.loaded`, with category, record count, and duration. Index loading uses bounded contexts, checks decoding errors and coordinates, and stops startup on failure. Only spatial index fields are decoded. Startup, seed, and shutdown events also use structured fields; the existing three seeded collections and insertion behavior are preserved. Application events exclude hotel/attraction identifiers, coordinates, names, content, connection strings, and raw errors.
+
+Run `go test -race -mod=vendor ./services/attractions ./cmd/attractions` for actual gRPC lookup logging, correlation, spatial radius/limit, and failure checks. The optional real-MongoDB test requires `ATTRACTIONS_TEST_MONGO_ADDR` and runs with `go test -race -mod=vendor ./services/attractions -run TestAttractionsStorageLoggingIntegration -count=1 -v`. It uses a temporary database for all four index types, empty/malformed data, and hotel lookup cases.
 
 ## Validation
 
