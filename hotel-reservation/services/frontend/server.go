@@ -56,13 +56,13 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("Server port must be set")
 	}
 
-	log.Info().Msg("Loading static content...")
+	log.Info().Str("event", "frontend.static.loading").Msg("Loading embedded frontend assets")
 	staticContent, err := fs.Sub(content, "static")
 	if err != nil {
 		return err
 	}
 
-	log.Info().Msg("Initializing gRPC clients...")
+	log.Info().Str("event", "dependency.clients.initializing").Msg("Initializing frontend RPC clients")
 	if err := s.initSearchClient("srv-search"); err != nil {
 		return err
 	}
@@ -91,9 +91,8 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	}
 
-	log.Info().Msg("Successful")
+	log.Info().Str("event", "dependency.clients.initialized").Msg("Frontend RPC clients initialized")
 
-	log.Trace().Msg("frontend before mux")
 	mux := http.NewServeMux()
 	mux.Handle("/", observability.HTTPHandler(s.TracerProvider, "/", http.FileServer(http.FS(staticContent))))
 	mux.Handle("/hotels", observability.HTTPHandler(s.TracerProvider, "/hotels", http.HandlerFunc(s.searchHandler)))
@@ -105,19 +104,17 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.Handle("/cinema", observability.HTTPHandler(s.TracerProvider, "/cinema", http.HandlerFunc(s.cinemaHandler)))
 	mux.Handle("/reservation", observability.HTTPHandler(s.TracerProvider, "/reservation", http.HandlerFunc(s.reservationHandler)))
 
-	log.Trace().Msg("frontend starts serving")
-
 	tlsconfig := tls.GetHttpsOpt()
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%d", s.Port),
 		Handler: mux,
 	}
 	if tlsconfig != nil {
-		log.Info().Msg("Serving https")
+		log.Info().Str("event", "http.server.starting").Str("network.protocol.name", "https").Int("server.port", s.Port).Msg("Starting frontend HTTP server")
 		srv.TLSConfig = tlsconfig
 		return observability.ServeHTTP(ctx, srv, true)
 	} else {
-		log.Info().Msg("Serving http")
+		log.Info().Str("event", "http.server.starting").Str("network.protocol.name", "http").Int("server.port", s.Port).Msg("Starting frontend HTTP server")
 		return observability.ServeHTTP(ctx, srv, false)
 	}
 }
@@ -186,18 +183,15 @@ func (s *Server) initReservation(name string) error {
 }
 
 func (s *Server) getGprcConn(name string) (*grpc.ClientConn, error) {
-	log.Info().Msg("get Grpc conn is :")
-	log.Info().Msg(s.KnativeDns)
-	log.Info().Msg(fmt.Sprintf("%s.%s", name, s.KnativeDns))
-
 	if s.KnativeDns != "" {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s.%s", s.ConsulAddr, name, s.KnativeDns),
-			dialer.WithTracerProvider(s.TracerProvider))
+			dialer.WithTracerProvider(s.TracerProvider), withDependencyLogging(name))
 	} else {
 		return dialer.Dial(
 			fmt.Sprintf("consul://%s/%s", s.ConsulAddr, name),
 			dialer.WithTracerProvider(s.TracerProvider),
+			withDependencyLogging(name),
 			dialer.WithBalancer(s.Registry.Client),
 		)
 	}
@@ -206,8 +200,6 @@ func (s *Server) getGprcConn(name string) (*grpc.ClientConn, error) {
 func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	ctx := r.Context()
-
-	log.Trace().Msg("starts searchHandler")
 
 	// in/out dates from query params
 	inDate, outDate := r.URL.Query().Get("inDate"), r.URL.Query().Get("outDate")
@@ -241,9 +233,6 @@ func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 	Lon, _ := strconv.ParseFloat(sLon, 32)
 	lon := float32(Lon)
 
-	log.Trace().Msg("starts searchHandler querying downstream")
-
-	log.Trace().Msgf("SEARCH [lat: %v, lon: %v, inDate: %v, outDate: %v", lat, lon, inDate, outDate)
 	// search for best hotels
 	searchResp, err := s.searchClient.Nearby(ctx, &search.NearbyRequest{
 		Lat:     lat,
@@ -255,11 +244,6 @@ func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-
-	log.Trace().Msg("SearchHandler gets searchResp")
-	//for _, hid := range searchResp.HotelIds {
-	//	log.Trace().Msgf("Search Handler hotelId = %s", hid)
-	//}
 
 	// grab locale from query params or default to en
 	locale := r.URL.Query().Get("locale")
@@ -275,13 +259,9 @@ func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 		RoomNumber:   int32(rooms),
 	})
 	if err != nil {
-		log.Error().Msg("SearchHandler CheckAvailability failed")
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-
-	log.Trace().Msgf("searchHandler gets reserveResp")
-	log.Trace().Msgf("searchHandler gets reserveResp.HotelId = %s", reservationResp.HotelId)
 
 	// hotel profiles
 	profileResp, err := s.profileClient.GetProfiles(ctx, &profile.Request{
@@ -289,12 +269,9 @@ func (s *Server) searchHandler(w http.ResponseWriter, r *http.Request) {
 		Locale:   locale,
 	})
 	if err != nil {
-		log.Error().Msg("SearchHandler GetProfiles failed")
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-
-	log.Trace().Msg("searchHandler gets profileResp")
 
 	writeJSON(w, geoJSONResponse(profileResp.Hotels))
 }

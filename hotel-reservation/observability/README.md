@@ -60,6 +60,8 @@ These completion events use an allowlist: configured routes/methods and classifi
 
 Runtime lifecycle events are `service.started` (runtime initialized, not a readiness assertion), `service.stopped`, `telemetry.export.failed`, and `telemetry.shutdown.failed`. Logs remain on stdout/Docker logs until a collection backend is added.
 
+Frontend RPC failures emit `dependency.failed` for search, profile, recommendation, user, reservation, review, and attractions. Events include `dependency.name`, the full RPC `operation`, numeric gRPC status, classified `error.type`, `outcome`, and `duration_ms`, correlated with the actual outbound client span. Cancellations are `info`/`canceled`, expected rejections are `warn`/`rejected`, and other failures are `error`/`error`. Successful calls rely on tracing and the existing HTTP completion event. Credentials, search inputs, hotel details, RPC payloads, and raw downstream error messages are excluded from these events; the legacy frontend search payload dumps have been removed.
+
 ## Validation
 
 Requires Go 1.24 or newer. The Docker image uses Go 1.25.1, and dependencies are pinned in `go.mod` and vendored.
