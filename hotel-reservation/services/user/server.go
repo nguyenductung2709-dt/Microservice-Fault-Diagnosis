@@ -1,6 +1,7 @@
 package user
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"net"
@@ -11,13 +12,14 @@ import (
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/user/proto"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
-	"github.com/rs/zerolog/log"
+	"github.com/rs/zerolog"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.opentelemetry.io/otel/trace"
-	"golang.org/x/net/context"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/status"
 )
 
 const name = "srv-user"
@@ -43,7 +45,11 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	if s.users == nil {
-		s.users = loadUsers(s.MongoClient)
+		users, err := loadUsers(ctx, s.MongoClient.Database("user-db").Collection("user"))
+		if err != nil {
+			return fmt.Errorf("load user data: %w", err)
+		}
+		s.users = users
 	}
 
 	s.uuid = uuid.New().String()
@@ -68,14 +74,17 @@ func (s *Server) Run(ctx context.Context) error {
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.Port))
 	if err != nil {
-		log.Fatal().Msgf("failed to listen: %v", err)
+		return fmt.Errorf("listen for user RPCs: %w", err)
 	}
+
+	defer lis.Close()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
 	}
-	log.Info().Msg("Successfully registered in consul")
+	logger := observability.Logger(ctx)
+	logger.Info().Str("event", "service.registered").Str("dependency.name", "consul").Int("server.port", s.Port).Msg("User service registered")
 
 	defer s.Shutdown()
 	return observability.ServeGRPC(ctx, srv, lis)
@@ -87,46 +96,85 @@ func (s *Server) Shutdown() {
 }
 
 // CheckUser returns whether the username and password are correct.
-func (s *Server) CheckUser(ctx context.Context, req *pb.Request) (*pb.Result, error) {
-	res := new(pb.Result)
-
-	log.Trace().Msg("CheckUser")
+func (s *Server) CheckUser(ctx context.Context, req *pb.Request) (result *pb.Result, err error) {
+	started := time.Now()
+	defer func() {
+		level, event, outcome := zerolog.WarnLevel, "authentication.rejected", "rejected"
+		if err != nil {
+			level, event, outcome = zerolog.ErrorLevel, "authentication.failed", "error"
+			switch status.Code(err) {
+			case codes.Canceled:
+				level, outcome = zerolog.InfoLevel, "canceled"
+			case codes.InvalidArgument:
+				level, outcome = zerolog.WarnLevel, "rejected"
+			}
+		} else if result != nil && result.Correct {
+			level, event, outcome = zerolog.InfoLevel, "authentication.accepted", "success"
+		}
+		logger := observability.Logger(ctx)
+		entry := logger.WithLevel(level).Str("event", event).Str("operation", "check_user").Str("outcome", outcome).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond))
+		if err != nil {
+			entry.Str("error.type", observability.ErrorType(err))
+		}
+		entry.Msg("Authentication outcome")
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "authentication request is required")
+	}
+	if s.users == nil {
+		return nil, status.Error(codes.Unavailable, "user data is not initialized")
+	}
 
 	sum := sha256.Sum256([]byte(req.Password))
 	pass := fmt.Sprintf("%x", sum)
-
-	res.Correct = false
-	if true_pass, found := s.users[req.Username]; found {
-		res.Correct = pass == true_pass
-	}
-
-	log.Trace().Msgf("CheckUser %t", res.Correct)
-
-	return res, nil
+	stored, found := s.users[req.Username]
+	return &pb.Result{Correct: found && pass == stored}, nil
 }
 
-// loadUsers loads hotel users from mongodb.
-func loadUsers(client *mongo.Client) map[string]string {
-	collection := client.Database("user-db").Collection("user")
-	curr, err := collection.Find(context.TODO(), bson.D{})
+// loadUsers loads credentials once at startup; request authentication uses the
+// in-memory map. Failed loads must not publish partially decoded credentials.
+func loadUsers(ctx context.Context, collection *mongo.Collection) (result map[string]string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ctx, span := observability.StartDependency(ctx, "mongodb_user_load", "mongodb", "mongodb-user")
+	started := time.Now()
+	defer func() {
+		defer span.End()
+		observability.RecordError(span, err)
+		logger := observability.Logger(ctx)
+		if err != nil {
+			level, outcome := zerolog.ErrorLevel, "error"
+			if ctx.Err() == context.Canceled {
+				level, outcome = zerolog.InfoLevel, "canceled"
+			}
+			logger.WithLevel(level).Str("event", "dependency.failed").Str("operation", "mongodb_user_load").
+				Str("dependency.name", "mongodb-user").Str("db.system.name", "mongodb").Str("outcome", outcome).
+				Str("error.type", observability.ErrorType(err)).
+				Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not load user data")
+			return
+		}
+		logger.Info().Str("event", "user.data.loaded").Str("operation", "mongodb_user_load").Str("dependency.name", "mongodb-user").
+			Str("outcome", "success").Int("loaded_record_count", len(result)).
+			Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("User data loaded")
+	}()
+	cursor, err := collection.Find(ctx, bson.D{})
 	if err != nil {
-		log.Error().Err(err).Msg("Failed get users data")
+		return nil, err
 	}
-
+	defer cursor.Close(ctx)
 	var users []User
-	curr.All(context.TODO(), &users)
-	if err != nil {
-		log.Error().Err(err).Msg("Failed get users data")
+	if err = cursor.All(ctx, &users); err != nil {
+		return nil, err
 	}
-
-	res := make(map[string]string)
+	result = make(map[string]string, len(users))
 	for _, user := range users {
-		res[user.Username] = user.Password
+		result[user.Username] = user.Password
 	}
-
-	log.Trace().Msg("Done load users")
-
-	return res
+	return result, nil
 }
 
 type User struct {

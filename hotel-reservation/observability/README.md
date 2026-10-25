@@ -62,6 +62,14 @@ Runtime lifecycle events are `service.started` (runtime initialized, not a readi
 
 Frontend RPC failures emit `dependency.failed` for search, profile, recommendation, user, reservation, review, and attractions. Events include `dependency.name`, the full RPC `operation`, numeric gRPC status, classified `error.type`, `outcome`, and `duration_ms`, correlated with the actual outbound client span. Cancellations are `info`/`canceled`, expected rejections are `warn`/`rejected`, and other failures are `error`/`error`. Successful calls rely on tracing and the existing HTTP completion event. Credentials, search inputs, hotel details, RPC payloads, and raw downstream error messages are excluded from these events; the legacy frontend search payload dumps have been removed.
 
+## User service logging
+
+The user service emits `authentication.accepted` (`info`/`success`), `authentication.rejected` (`warn`/`rejected`), and `authentication.failed` for RPC errors. Unknown users and incorrect passwords produce the same rejection event and retain the existing successful RPC response with `Correct=false`. Events include operation, duration, and active RPC trace/span IDs, without usernames, passwords, hashes, or raw errors. Canceled calls log at `info`; invalid requests at `warn`; timeouts and unavailable user data at `error`.
+
+Credentials load from MongoDB into memory at startup. `user.data.loaded` reports the distinct loaded account count; `dependency.failed` identifies `mongodb_user_load` or `mongodb_user_seed` failures. Failed or partially decoded loads stop startup. Database and service startup/shutdown events also use structured fields and exclude connection strings and raw errors. The loader and seed operation have bounded contexts and dependency spans. This change preserves the existing seed insertion behavior.
+
+User logging checks run with `go test -race -mod=vendor ./services/user ./cmd/user`. The optional real-MongoDB test requires `USER_TEST_MONGO_ADDR=localhost:27017` (or another reachable MongoDB address) and runs with `go test -race -mod=vendor ./services/user -run TestUserDataLoggingIntegration -count=1 -v`. It covers loaded, empty, and malformed records in a temporary database and preserves application credentials.
+
 ## Validation
 
 Requires Go 1.24 or newer. The Docker image uses Go 1.25.1, and dependencies are pinned in `go.mod` and vendored.

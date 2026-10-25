@@ -5,8 +5,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strconv"
+	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -16,8 +17,8 @@ type User struct {
 	Password string `bson:"password"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
-	log.Info().Msg("Generating test data...")
+func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(), error) {
+	logger := observability.Logger(ctx)
 
 	newUsers := []interface{}{}
 
@@ -37,25 +38,39 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	}
 
 	uri := fmt.Sprintf("mongodb://%s", url)
-	log.Info().Msgf("Attempting connection to %v", uri)
 
 	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err := mongo.Connect(ctx, opts)
 	if err != nil {
-		log.Panic().Msg(err.Error())
+		logger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-user").Str("operation", "mongodb_user_connect").Str("error.type", observability.ErrorType(err)).Msg("Could not initialize user database client")
+		return nil, nil, fmt.Errorf("initialize user database client: %w", err)
 	}
-	log.Info().Msg("Successfully connected to MongoDB")
-
-	collection := client.Database("user-db").Collection("user")
-	_, err = collection.InsertMany(context.TODO(), newUsers)
-	if err != nil {
-		log.Fatal().Msg(err.Error())
-	}
-	log.Info().Msg("Successfully inserted test data into user DB")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			log.Fatal().Msg(err.Error())
+	logger.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "mongodb-user").Msg("User database client initialized")
+	closeClient := func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := client.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("dependency.name", "mongodb-user").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect user database client")
 		}
 	}
+
+	collection := client.Database("user-db").Collection("user")
+	seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	seedCtx, span := observability.StartDependency(seedCtx, "mongodb_user_seed", "mongodb", "mongodb-user")
+	started := time.Now()
+	defer span.End()
+	_, err = collection.InsertMany(seedCtx, newUsers)
+	if err != nil {
+		observability.RecordError(span, err)
+		dependencyLogger := observability.Logger(seedCtx)
+		dependencyLogger.Error().Str("event", "dependency.failed").Str("dependency.name", "mongodb-user").Str("operation", "mongodb_user_seed").
+			Str("error.type", observability.ErrorType(err)).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not seed user data")
+		closeClient()
+		return nil, nil, fmt.Errorf("seed user data: %w", err)
+	}
+	dependencyLogger := observability.Logger(seedCtx)
+	dependencyLogger.Info().Str("event", "database.seed.completed").Str("dependency.name", "mongodb-user").Int("seed_record_count", len(newUsers)).
+		Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("User seed data is ready")
+	return client, closeClient, nil
 }
