@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
@@ -32,6 +34,8 @@ var Version = "dev"
 
 type Runtime struct {
 	TracerProvider *sdktrace.TracerProvider
+	MeterProvider  *sdkmetric.MeterProvider
+	MetricsHandler http.Handler
 	Resource       *resource.Resource
 	Logger         zerolog.Logger
 }
@@ -71,8 +75,17 @@ func Init(ctx context.Context, service string) (*Runtime, error) {
 		opts = append(opts, sdktrace.WithSampler(sdktrace.NeverSample()))
 	}
 	provider := sdktrace.NewTracerProvider(opts...)
-	runtime := &Runtime{TracerProvider: provider, Resource: res, Logger: NewLogger(os.Stdout, res)}
+	meterProvider, metricsHandler, metrics, err := newMetrics(res)
+	if err != nil {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = provider.Shutdown(shutdownCtx)
+		return nil, fmt.Errorf("initialize Prometheus metrics: %w", err)
+	}
+	runtime := &Runtime{TracerProvider: provider, MeterProvider: meterProvider, MetricsHandler: metricsHandler, Resource: res, Logger: NewLogger(os.Stdout, res)}
 	otel.SetTracerProvider(provider)
+	otel.SetMeterProvider(meterProvider)
+	activeRequestMetrics.Store(metrics)
 	otel.SetTextMapPropagator(propagators())
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 		runtime.Logger.Error().Err(err).Str("event", "telemetry.export.failed").Str("error.type", "telemetry_export").Msg("Telemetry export failed")
@@ -200,6 +213,9 @@ func Run(service string, serve func(context.Context, *Runtime) error) (err error
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		if shutdownErr := runtime.MeterProvider.Shutdown(shutdownCtx); shutdownErr != nil {
+			runtime.Logger.Error().Err(shutdownErr).Str("event", "telemetry.shutdown.failed").Str("error.type", "metrics_shutdown").Msg("Could not shut down metrics provider")
+		}
 		if shutdownErr := runtime.TracerProvider.Shutdown(shutdownCtx); shutdownErr != nil {
 			runtime.Logger.Error().Err(shutdownErr).Str("event", "telemetry.shutdown.failed").Str("error.type", "telemetry_shutdown").Msg("Could not flush telemetry")
 		}
@@ -211,6 +227,11 @@ func Run(service string, serve func(context.Context, *Runtime) error) (err error
 		}
 		event.Str("event", "service.stopped").Msg("Service runtime stopped")
 	}()
+	stopMetrics, err := serveMetrics(runtime)
+	if err != nil {
+		return err
+	}
+	defer stopMetrics()
 	err = serve(ctx, runtime)
 	completed = true
 	return err

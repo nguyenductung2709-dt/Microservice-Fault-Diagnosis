@@ -56,10 +56,16 @@ func HTTPHandler(provider trace.TracerProvider, route string, handler http.Handl
 			if errorType != "" {
 				trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("error.type", errorType))
 			}
+			statusCode := 0
+			if completed {
+				statusCode = metrics.Code
+			}
+			duration := time.Since(started)
+			recordHTTP(r.Context(), r.Method, route, outcome, statusCode, errorType)
 			logger := Logger(r.Context())
 			event := logger.WithLevel(level).Str("event", "http.request.completed").
 				Str("operation", r.Method+" "+route).Str("http.request.method", r.Method).
-				Str("http.route", route).Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).
+				Str("http.route", route).Float64("duration_ms", float64(duration)/float64(time.Millisecond)).
 				Str("outcome", outcome)
 			if completed {
 				event.Int("http.response.status_code", metrics.Code)
@@ -153,6 +159,11 @@ func logRPCCompletion(ctx context.Context, end *stats.End) {
 	if end.Error != nil {
 		event.Str("error.type", ErrorType(end.Error))
 	}
+	errorType := ""
+	if end.Error != nil {
+		errorType = ErrorType(end.Error)
+	}
+	recordGRPC(ctx, service, method, int(code), outcome, errorType)
 	event.Msg("RPC request completed")
 }
 
