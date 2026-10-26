@@ -9,6 +9,10 @@ permissions:
   contents: read
   pull-requests: read
 
+defaults:
+  run:
+    working-directory: hotel-reservation
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -22,6 +26,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.25.1"
+          cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Test services and shared transport
         run: go test -race -mod=vendor ./services/... ./dialer/...
@@ -56,6 +61,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.25.1"
+          cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Wait for MongoDB and Memcached
         run: |
@@ -79,6 +85,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.25.1"
+          cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Test tracing, logging, and metrics
         run: go test -race -mod=vendor ./observability/...
@@ -91,10 +98,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.25.1"
+          cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9.3.0
         with:
+          working-directory: hotel-reservation
           version: v2.15.0
           only-new-issues: true
           args: --timeout=5m
@@ -109,6 +118,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.25.1"
+          cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Build all service binaries
         run: go build -mod=vendor ./cmd/...
