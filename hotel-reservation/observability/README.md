@@ -34,9 +34,9 @@ The old OpenTracing/Jaeger SDKs and their environment variables have been remove
 - `GRPCServerOption` and `GRPCClientOption` install the official OpenTelemetry stats handlers and consistent `error.type` classification. RPC messages are not captured.
 - `StartDependency` creates a client span with `db.system.name`, `server.address`, and `dependency.name`. Pass the returned context to the dependency call, call `RecordError` with its result, then end the span.
 - `ErrorType` classifies errors as `timeout`, `canceled`, `unavailable`, `invalid_argument`, `unauthenticated`, `permission_denied`, `not_found`, `conflict`, `resource_exhausted`, or `internal`. A Memcached miss is `cache_miss`; `RecordError` treats expected cache misses and absent MongoDB documents as normal dependency outcomes.
-- `Logger(ctx)` returns a logger enriched with the current `trace_id` and `span_id`. Service-specific events are implemented across all ten services; centralized log collection is not configured.
+- `Logger(ctx)` returns a logger enriched with the current `trace_id` and `span_id`. Service-specific events are implemented across all ten services. Compose runs Grafana Alloy to collect stdout/stderr from application containers and sends logs to Loki.
 
-All ten services have native HTTP/gRPC instrumentation. Existing MongoDB/Memcached spans use the shared dependency helper. Database reads in the hotel-search path propagate their dependency context, including concurrent profile/rate lookups. No metrics SDK or log exporter is initialized in this milestone.
+All ten services have native HTTP/gRPC instrumentation. Existing MongoDB/Memcached spans use the shared dependency helper. Database reads in the hotel-search path propagate their dependency context, including concurrent profile/rate lookups. No metrics SDK is initialized in this milestone. Alloy collects logs only from the ten application containers and adds low-cardinality service/container labels. Trace/span IDs remain structured metadata rather than labels. Loki persists data on the `loki-data` volume with seven-day retention; its unauthenticated API is published only on host loopback for local development.
 
 ## Structured log contract
 
@@ -58,7 +58,7 @@ HTTP success is `info`/`success`; 4xx is `warn`/`rejected`; 5xx is `error`/`erro
 
 These completion events use an allowlist: configured routes/methods and classified results only. They exclude URL paths/query values, request/response bodies, headers, cookies, gRPC metadata/messages, and raw error/status/panic messages. They remain useful without trace access because service, operation, status and duration are explicit.
 
-Runtime lifecycle events are `service.started` (runtime initialized, not a readiness assertion), `service.stopped`, `telemetry.export.failed`, and `telemetry.shutdown.failed`. Logs remain on stdout/Docker logs until a collection backend is added.
+Runtime lifecycle events are `service.started` (runtime initialized, not a readiness assertion), `service.stopped`, `telemetry.export.failed`, and `telemetry.shutdown.failed`. Logs are emitted to stdout and collected from Docker by Alloy. The Docker socket is mounted read-only into Alloy so it can discover and read application containers.
 
 Frontend RPC failures emit `dependency.failed` for search, profile, recommendation, user, reservation, review, and attractions. Events include `dependency.name`, the full RPC `operation`, numeric gRPC status, classified `error.type`, `outcome`, and `duration_ms`, correlated with the actual outbound client span. Cancellations are `info`/`canceled`, expected rejections are `warn`/`rejected`, and other failures are `error`/`error`. Successful calls rely on tracing and the existing HTTP completion event. Credentials, search inputs, hotel details, RPC payloads, and raw downstream error messages are excluded from these events; the legacy frontend search payload dumps have been removed.
 

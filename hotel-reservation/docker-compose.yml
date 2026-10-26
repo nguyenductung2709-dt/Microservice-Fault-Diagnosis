@@ -288,6 +288,31 @@ services:
       restart_policy:
         condition: any
 
+  loki:
+    image: grafana/loki:3.7.8
+    command: -config.file=/etc/loki/config.yml
+    ports:
+      - "127.0.0.1:${LOKI_HTTP_PORT:-3100}:3100"
+    volumes:
+      - ./observability/loki-config.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.21.1
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy-config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    restart: unless-stopped
+
   memcached-rate:
     image: memcached:latest
     hostname: user-memcached
@@ -434,6 +459,8 @@ services:
         condition: any
 
 volumes:
+  loki-data:
+  alloy-data:
   geo:
   profile:
   rate:
