@@ -99,4 +99,6 @@ make help
 go test -race -mod=vendor ./...
 ```
 
+GitHub Actions runs application and database-backed integration tests with the race detector, observability tests for tracing/logging/metrics, golangci-lint (blocking on new findings), `go vet`, service binary builds, Compose configuration validation, and a Docker image build on pushes and pull requests. The workflow runs checks only; it does not publish or deploy images.
+
 The shared [observability documentation](observability/README.md) describes the logging contract and optional real-storage integration checks. The application derives from [DeathStarBench](https://github.com/delimitrou/DeathStarBench) and [go-micro-services](https://github.com/harlow/go-micro-services); retain the bundled license when redistributing it.
