@@ -2,7 +2,7 @@
 
 The application implements a hotel reservation service, build with Go and gRPC, and starting from the open-source project https://github.com/harlow/go-micro-services. The initial project is extended in several ways, including adding back-end in-memory and persistent databases, adding a recommender system for obtaining hotel recommendations, and adding the functionality to place a hotel reservation. 
 
-The supported deployment is Docker Compose. The application provides hotel search, recommendations, authentication, reservations, reviews, and nearby attractions. Services use Go/gRPC, MongoDB, Memcached, Consul, and native OpenTelemetry tracing to Jaeger.
+The supported deployment is Docker Compose. The application provides hotel search, recommendations, authentication, reservations, reviews, and nearby attractions. Services use Go/gRPC, MongoDB, Memcached, Consul, native OpenTelemetry tracing to Jaeger, and centralized structured log storage in Loki.
 
 ## Requirements
 
@@ -22,6 +22,8 @@ docker compose up -d --no-build
 All ten application services use the same image with different entrypoints. MongoDB data persists in named Docker volumes.
 
 The frontend is available at http://localhost:5001. The host port defaults to 5001 to avoid conflicts with local services on port 5000. To choose another host port, run `HOTEL_HTTP_PORT=5002 docker compose up -d --build`. The frontend continues to listen on port 5000 inside Docker; use the chosen host port for local API requests and workload generation.
+
+Loki stores logs on its `loki-data` Docker volume and is available at http://localhost:3100. Grafana Alloy collects stdout/stderr from the ten application containers. In Loki, use `{job="hotel-reservation", service_name="profile"}` to select profile logs, then `| json` to query JSON fields; for example, `{job="hotel-reservation"} | json | event="profile.lookup.completed"`. Trace and span IDs are stored as structured metadata. Query the `trace_id` metadata field with `{job="hotel-reservation"} | trace_id="<trace-id>"`. Loki keeps logs for seven days by default. This local Compose setup disables Loki authentication and binds its host port to loopback.
 
 The map uses Leaflet with OpenStreetMap tiles and requires no API key. Your browser needs internet access to load Leaflet and the map tiles. Static frontend files are embedded in the Go executable, so rebuild the image after changing them.
 
