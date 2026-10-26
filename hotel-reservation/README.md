@@ -2,7 +2,7 @@
 
 The application implements a hotel reservation service, build with Go and gRPC, and starting from the open-source project https://github.com/harlow/go-micro-services. The initial project is extended in several ways, including adding back-end in-memory and persistent databases, adding a recommender system for obtaining hotel recommendations, and adding the functionality to place a hotel reservation. 
 
-The supported deployment is Docker Compose. The application provides hotel search, recommendations, authentication, reservations, reviews, and nearby attractions. Services use Go/gRPC, MongoDB, Memcached, Consul, native OpenTelemetry tracing to Jaeger, and centralized structured log storage in Loki.
+The supported deployment is Docker Compose. The application provides hotel search, recommendations, authentication, reservations, reviews, and nearby attractions. Services use Go/gRPC, MongoDB, Memcached, Consul, native OpenTelemetry tracing to Jaeger, centralized structured log storage in Loki, and request metrics in Prometheus.
 
 ## Requirements
 
@@ -23,7 +23,9 @@ All ten application services use the same image with different entrypoints. Mong
 
 The frontend is available at http://localhost:5001. The host port defaults to 5001 to avoid conflicts with local services on port 5000. To choose another host port, run `HOTEL_HTTP_PORT=5002 docker compose up -d --build`. The frontend continues to listen on port 5000 inside Docker; use the chosen host port for local API requests and workload generation.
 
-Loki stores logs on its `loki-data` Docker volume and its API is available at http://localhost:3100. Browse logs and traces through Grafana at http://localhost:3000 (default login `admin` / `admin`). Set `GRAFANA_ADMIN_PASSWORD` before startup to choose another password. Grafana Alloy collects stdout/stderr from the ten application containers. Loki and Jaeger are provisioned as Grafana data sources; in Explore, choose Loki and use `{job="hotel-reservation", service_name="profile"}` to select profile logs. Trace IDs in log lines link to Jaeger. Trace and span IDs are stored as structured metadata. Loki keeps logs for seven days by default. Grafana and Loki bind their host ports to loopback.
+Loki stores logs on its `loki-data` Docker volume and its API is available at http://localhost:3100. Prometheus stores metrics on `prometheus-data` and is available at http://localhost:9090. Browse logs, metrics, and traces through Grafana at http://localhost:3000 (default login `admin` / `admin`). Set `GRAFANA_ADMIN_PASSWORD` before startup to choose another password. Grafana Alloy collects stdout/stderr from the ten application containers. Loki, Prometheus, and Jaeger are provisioned as Grafana data sources. In Explore, select Loki and use `{job="hotel-reservation", service_name="profile"}` to select profile logs. Trace IDs in log lines link to Jaeger. Trace and span IDs are stored as structured metadata. Loki keeps logs for seven days and Prometheus keeps metrics for fifteen days by default. Grafana, Loki, and Prometheus bind their host ports to loopback.
+
+The application exposes Prometheus metrics on port 9464 inside each service container; Prometheus scrapes the ten services every ten seconds. OpenTelemetry’s HTTP/gRPC instrumentation exports request-duration histograms. Shared server middleware adds request counts with bounded method/route, result, and status labels.
 
 The map uses Leaflet with OpenStreetMap tiles and requires no API key. Your browser needs internet access to load Leaflet and the map tiles. Static frontend files are embedded in the Go executable, so rebuild the image after changing them.
 

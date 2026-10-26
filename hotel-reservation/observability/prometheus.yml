@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: hotel-reservation
+    static_configs:
+      - targets: [frontend:9464]
+      - targets: [search:9464]
+      - targets: [geo:9464]
+      - targets: [rate:9464]
+      - targets: [profile:9464]
+      - targets: [reservation:9464]
+      - targets: [user:9464]
+      - targets: [recommendation:9464]
+      - targets: [review:9464]
+      - targets: [attractions:9464]
