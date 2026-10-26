@@ -329,6 +329,19 @@ services:
       - jaeger
     restart: unless-stopped
 
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HTTP_PORT:-9090}:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
   memcached-rate:
     image: memcached:latest
     hostname: user-memcached
@@ -478,6 +491,7 @@ volumes:
   loki-data:
   alloy-data:
   grafana-data:
+  prometheus-data:
   geo:
   profile:
   rate:
