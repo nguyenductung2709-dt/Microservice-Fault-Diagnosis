@@ -73,7 +73,9 @@ Users may run `docker compose logs <service>` to check the corresponding configu
 
 All ten executables use the shared [observability package](observability/README.md) for resource identity, HTTP/gRPC context propagation, dependency spans, error classification, and graceful shutdown. OpenTracing, the Jaeger client SDK, `JAEGER_ENDPOINT`, `JAEGER_SAMPLE_RATIO`, and the old Jaeger address CLI flags have been retired. Compose provides the OTLP endpoint environment variable automatically.
 
-Open http://localhost:16686 to view traces. Make a request in the frontend, refresh Jaeger, select **frontend** under **Service**, and choose **Find Traces**. A hotel search spans frontend, search, geo, rate, reservation, and profile. Other services appear after requests that use them. Traces are stored in memory in this configuration and are lost when Jaeger restarts.
+Open http://localhost:16686 to view traces. Make a request in the frontend, refresh Jaeger, select **frontend** under **Service**, and choose **Find Traces**. A hotel search spans frontend, search, geo, rate, reservation, and profile. Other services appear after requests that use them. Jaeger stores traces in Badger on the named `jaeger-data` Docker volume, with disk-synced writes and seven-day retention. Traces survive Jaeger restarts and container recreation. Set `JAEGER_TRACE_RETENTION` to a Go duration such as `336h` to change retention. Removing the volume (including `docker compose down -v`) removes the stored traces. This uses Jaeger's [documented local storage backend](https://www.jaegertracing.io/docs/1.76/deployment/#badger---local-storage).
+
+Application services and Jaeger have a 30-second Docker stop grace period so their bounded drains and telemetry/storage shutdowns can finish. Reservation database startup uses a ten-second context and emits a correlated dependency span. Connection or seed failures return through the shared runtime, which flushes finished spans before the process exits. Shutdown flushing requires a reachable trace backend; abrupt application termination such as SIGKILL can still discard spans in the application's memory buffer.
 
 ## Workload generation
 ```bash

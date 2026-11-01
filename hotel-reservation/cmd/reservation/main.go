@@ -36,7 +36,10 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	if err := json.Unmarshal(byteValue, &result); err != nil {
 		return fmt.Errorf("decode reservation configuration: %w", err)
 	}
-	mongoClient, mongoClose := initializeDatabase(result["ReserveMongoAddress"])
+	mongoClient, mongoClose, err := initializeDatabase(ctx, result["ReserveMongoAddress"])
+	if err != nil {
+		return err
+	}
 	defer mongoClose()
 
 	memcClient := tune.NewMemCClient2(result["ReserveMemcAddress"])

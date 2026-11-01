@@ -88,7 +88,7 @@ jobs:
           cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Test tracing, logging, and metrics
-        run: go test -race -mod=vendor ./observability/...
+        run: go test -race -mod=vendor ./observability/... ./cmd/reservation
 
   lint:
     name: Lint and static analysis

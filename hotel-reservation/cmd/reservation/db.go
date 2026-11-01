@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
-	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -25,8 +25,23 @@ type Number struct {
 	Number  int    `bson:"numberOfRoom"`
 }
 
-func initializeDatabase(url string) (*mongo.Client, func()) {
-	logger := log.With().Str("dependency.name", "mongodb-reservation").Logger()
+func initializeDatabase(ctx context.Context, url string) (client *mongo.Client, closeClient func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ctx, span := observability.StartDependency(ctx, "mongodb_reservation_seed", "mongodb", "mongodb-reservation")
+	defer span.End()
+	logger := observability.Logger(ctx)
+	logger = logger.With().Str("dependency.name", "mongodb-reservation").Logger()
+	started := time.Now()
+	operation := "mongodb_reservation_connect"
+	defer func() {
+		if err != nil {
+			observability.RecordError(span, err)
+			logger.Error().Str("event", "dependency.failed").Str("operation", operation).
+				Str("error.type", observability.ErrorType(err)).
+				Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Could not initialize reservation data")
+		}
+	}()
 	logger.Debug().Str("event", "database.seed.started").Msg("Preparing reservation seed data")
 
 	newReservations := []Reservation{
@@ -58,9 +73,17 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 	uri := fmt.Sprintf("mongodb://%s", url)
 
 	opts := options.Client().ApplyURI(uri)
-	client, err := mongo.Connect(context.TODO(), opts)
+	client, err = mongo.Connect(ctx, opts)
 	if err != nil {
-		logger.Panic().Str("event", "dependency.client.failed").Str("error.type", observability.ErrorType(err)).Msg("Could not initialize reservation database client")
+		return nil, nil, fmt.Errorf("initialize reservation database client: %w", err)
+	}
+	connectedClient := client
+	closeClient = func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := connectedClient.Disconnect(shutdown); err != nil {
+			logger.Error().Str("event", "dependency.shutdown.failed").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect reservation database client")
+		}
 	}
 	logger.Info().Str("event", "dependency.client.initialized").Msg("Reservation database client initialized")
 
@@ -70,23 +93,24 @@ func initializeDatabase(url string) (*mongo.Client, func()) {
 
 	// Seed only missing records: restarting must not consume another room for
 	// the sample guest or create duplicate capacity documents.
+	operation = "seed_reservations"
 	for _, booking := range newReservations {
-		_, err = resCollection.UpdateOne(context.TODO(), booking, bson.M{"$setOnInsert": booking}, options.Update().SetUpsert(true))
+		_, err = resCollection.UpdateOne(ctx, booking, bson.M{"$setOnInsert": booking}, options.Update().SetUpsert(true))
 		if err != nil {
-			logger.Fatal().Str("event", "dependency.failed").Str("operation", "seed_reservations").Str("error.type", observability.ErrorType(err)).Msg("Could not seed reservation database")
+			closeClient()
+			return nil, nil, fmt.Errorf("seed reservation database: %w", err)
 		}
 	}
+	operation = "seed_capacity"
 	for _, capacity := range newNumbers {
-		_, err = numCollection.UpdateOne(context.TODO(), bson.M{"hotelId": capacity.HotelId}, bson.M{"$setOnInsert": capacity}, options.Update().SetUpsert(true))
+		_, err = numCollection.UpdateOne(ctx, bson.M{"hotelId": capacity.HotelId}, bson.M{"$setOnInsert": capacity}, options.Update().SetUpsert(true))
 		if err != nil {
-			logger.Fatal().Str("event", "dependency.failed").Str("operation", "seed_capacity").Str("error.type", observability.ErrorType(err)).Msg("Could not seed reservation capacity")
+			closeClient()
+			return nil, nil, fmt.Errorf("seed reservation capacity: %w", err)
 		}
 	}
-	logger.Info().Str("event", "database.seed.completed").Msg("Reservation seed data is ready")
-
-	return client, func() {
-		if err := client.Disconnect(context.TODO()); err != nil {
-			logger.Error().Str("event", "dependency.shutdown.failed").Str("error.type", observability.ErrorType(err)).Msg("Could not disconnect reservation database client")
-		}
-	}
+	logger.Info().Str("event", "database.seed.completed").Str("operation", "mongodb_reservation_seed").
+		Int("seed_record_count", len(newReservations)+len(newNumbers)).
+		Float64("duration_ms", float64(time.Since(started))/float64(time.Millisecond)).Msg("Reservation seed data is ready")
+	return client, closeClient, nil
 }
