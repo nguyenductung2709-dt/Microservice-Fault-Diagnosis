@@ -1,55 +1,90 @@
 discovery.docker "hotel_reservation" {
-  host = "unix:///var/run/docker.sock"
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "10s"
 }
 
 discovery.relabel "hotel_reservation" {
-  targets = discovery.docker.hotel_reservation.targets
+	targets = discovery.docker.hotel_reservation.targets
 
-  rule {
-    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
-    regex         = "(frontend|profile|search|geo|rate|review|attractions|recommendation|user|reservation)"
-    action        = "keep"
-  }
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		regex         = sys.env("COMPOSE_PROJECT_NAME")
+		action        = "keep"
+	}
 
-  rule {
-    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
-    target_label  = "service_name"
-  }
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		regex         = "(frontend|profile|search|geo|rate|review|attractions|recommendation|user|reservation|consul|mongodb-(geo|profile|rate|review|attractions|recommendation|reservation|user)|memcached-(rate|review|profile|reserve))"
+		action        = "keep"
+	}
 
-  rule {
-    source_labels = ["__meta_docker_container_name"]
-    regex         = "/(.*)"
-    target_label  = "container"
-  }
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "compose_project"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service_name"
+	}
+
+	rule {
+		target_label = "service_type"
+		replacement  = "application"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		regex         = "(mongodb|memcached)-.*"
+		target_label  = "service_type"
+		replacement   = "$1"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		regex         = "consul"
+		target_label  = "service_type"
+		replacement   = "consul"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
 }
 
 loki.source.docker "hotel_reservation" {
-  host          = "unix:///var/run/docker.sock"
-  targets       = discovery.relabel.hotel_reservation.output
-  labels        = { job = "hotel-reservation" }
-  forward_to    = [loki.process.hotel_reservation.receiver]
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.hotel_reservation.output
+	labels     = {job = "hotel-reservation"}
+	forward_to = [loki.process.hotel_reservation.receiver]
 }
 
 loki.process "hotel_reservation" {
-  stage.json {
-    expressions = {
-      trace_id = "trace_id",
-      span_id  = "span_id",
-    }
-  }
+	stage.match {
+		selector = "{service_type=\"application\"}"
 
-  stage.structured_metadata {
-    values = {
-      trace_id = "trace_id",
-      span_id  = "span_id",
-    }
-  }
+		stage.json {
+			expressions = {
+				trace_id = "trace_id",
+				span_id  = "span_id",
+			}
+		}
 
-  forward_to = [loki.write.local.receiver]
+		stage.structured_metadata {
+			values = {
+				trace_id = "trace_id",
+				span_id  = "span_id",
+			}
+		}
+	}
+
+	forward_to = [loki.write.local.receiver]
 }
 
 loki.write "local" {
-  endpoint {
-    url = "http://loki:3100/loki/api/v1/push"
-  }
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
 }

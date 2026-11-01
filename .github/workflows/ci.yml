@@ -124,5 +124,7 @@ jobs:
         run: go build -mod=vendor ./cmd/...
       - name: Validate Compose configuration
         run: docker compose config --quiet
+      - name: Validate Alloy configuration
+        run: docker compose run --rm --no-deps alloy validate /etc/alloy/config.alloy
       - name: Build application container image
         run: docker build --build-arg APP_VERSION=${GITHUB_SHA} -t hotel-reservation:ci .

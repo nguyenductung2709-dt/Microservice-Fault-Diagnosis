@@ -322,6 +322,8 @@ services:
 
   alloy:
     image: grafana/alloy:v1.21.1
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-hotel-reservation}
     command:
       - run
       - --server.http.listen-addr=0.0.0.0:12345
@@ -366,6 +368,7 @@ services:
 
   memcached-rate:
     image: memcached:latest
+    command: ["memcached", "-v"]
     hostname: user-memcached
     environment:
       - MEMCACHED_CACHE_SIZE=128
@@ -381,6 +384,7 @@ services:
 
   memcached-review:
     image: memcached
+    command: ["memcached", "-v"]
     # hostname: user-memcached
     container_name: 'hotel_reserv_review_mmc'
     restart: always
@@ -393,6 +397,7 @@ services:
 
   memcached-profile:
     image: memcached:latest
+    command: ["memcached", "-v"]
     hostname: user-memcached
     environment:
       - MEMCACHED_CACHE_SIZE=128
@@ -408,6 +413,7 @@ services:
 
   memcached-reserve:
     image: memcached:latest
+    command: ["memcached", "-v"]
     hostname: user-memcached
     environment:
       - MEMCACHED_CACHE_SIZE=128
