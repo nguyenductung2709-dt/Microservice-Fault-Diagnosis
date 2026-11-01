@@ -39,7 +39,11 @@ func TestStartupFailureFlushesTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	address := unavailable.Addr().String()
-	defer unavailable.Close()
+	t.Cleanup(func() {
+		if err := unavailable.Close(); err != nil {
+			t.Errorf("close unavailable MongoDB listener: %v", err)
+		}
+	})
 	for _, tc := range []struct {
 		name, address, operation string
 	}{
