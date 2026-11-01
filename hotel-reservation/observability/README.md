@@ -42,6 +42,84 @@ Persistence applies to spans accepted by Jaeger. Exporter outages can still exha
 
 All ten services have native HTTP/gRPC instrumentation. Existing MongoDB/Memcached spans use the shared dependency helper. Database reads in the hotel-search path propagate their dependency context, including concurrent profile/rate lookups. Each service exports HTTP and gRPC duration histograms from the OpenTelemetry instrumentation, plus request counters from shared middleware, on internal port 9464. Counter labels are bounded to method/route, status, and outcome; request IDs and business identifiers are not metric labels. Prometheus scrapes all ten services every ten seconds and persists metrics in `prometheus-data` for fifteen days. Alloy collects logs from the ten application containers and thirteen infrastructure containers in the same Compose project and adds low-cardinality project/service/type/container labels. Trace/span IDs remain structured metadata rather than labels. Loki persists data on the `loki-data` volume with seven-day retention; its unauthenticated API is published only on host loopback for local development. Grafana is available on host port 3000 with Loki, Prometheus, and Jaeger provisioned as data sources. Log trace IDs link to the matching Jaeger trace.
 
+## Runtime and resource metrics
+
+Each service's existing metrics endpoint also registers the standard
+[Prometheus Go and process collectors](https://pkg.go.dev/github.com/prometheus/client_golang/prometheus/collectors).
+Their samples carry the same `service_name`, `service_version`, and
+`deployment_environment_name` labels as request metrics. Each runtime has its
+own registry, so multiple service runtimes do not share or overwrite identities.
+Collector labels exclude host names, cgroup paths, process IDs, and business
+identifiers. Prometheus adds its usual `job` and `instance` target labels and
+continues to scrape the same ten endpoints every ten seconds.
+
+| Measurement | Metrics |
+| --- | --- |
+| Process CPU time | `process_cpu_seconds_total` |
+| Resident memory | `process_resident_memory_bytes` |
+| Go heap allocation | `go_memstats_heap_alloc_bytes`, `go_memstats_alloc_bytes_total` |
+| Goroutines and OS threads | `go_goroutines`, `go_threads` |
+| GC pause time and cycle count | `go_gc_duration_seconds_sum`, `go_gc_duration_seconds_count` |
+| Process start and file descriptors | `process_start_time_seconds`, `process_open_fds`, `process_max_fds` |
+| Cgroup CPU time and throttling | `cgroup_cpu_usage_seconds_total`, `cgroup_cpu_throttled_seconds_total`, `cgroup_cpu_periods_total`, `cgroup_cpu_throttled_periods_total` |
+| Cgroup memory usage | `cgroup_memory_usage_bytes` |
+| Configured cgroup limits | `cgroup_cpu_limit_cores`, `cgroup_memory_limit_bytes` |
+| Memory pressure and OOM | `cgroup_memory_events_total`, with bounded `event` values: `low`, `high`, `max`, `oom`, `oom_kill`, `oom_group_kill` |
+
+Process metrics depend on platform support; the deployed Linux containers
+provide CPU, resident memory, and file descriptor statistics. Go runtime metrics
+also work during local development. GC pause statistics describe stop-the-world
+pauses, rather than total GC CPU time.
+
+The cgroup collector reads `/proc/self/cgroup` to resolve the process's cgroup
+under `/sys/fs/cgroup`. It supports cgroup v2, including nested memberships and
+container cgroup namespaces. It uses existing read-only kernel files and adds
+no Docker socket access, host mounts, or privileged containers. Cgroup CPU and
+memory usage include other processes in the same cgroup and descendant groups;
+memory usage also includes file cache, unlike process RSS or Go heap allocation.
+The throttling counters describe this cgroup's own CPU bandwidth enforcement.
+Configured limits are the current cgroup's limits; ancestors can impose further
+constraints. See the [kernel cgroup v2 reference](https://docs.kernel.org/admin-guide/cgroup-v2.html).
+
+Unlimited CPU quotas and memory limits omit the corresponding limit samples.
+The default Compose stack does not set per-container CPU or memory limits, so
+those two families are normally absent. Missing, inaccessible, malformed, or
+cgroup v1 files omit affected samples without breaking request/runtime metrics
+or the HTTP scrape. Counters reset when a process or cgroup is replaced; only
+values successfully scraped before a crash remain in Prometheus history. An OOM
+kill between scrapes can terminate the exporter before its updated counter is
+collected.
+
+Example queries in Prometheus or Grafana Explore:
+
+```promql
+# CPU cores consumed (1 means one fully utilized core)
+rate(process_cpu_seconds_total{service_name="frontend"}[2m])
+
+# Process resident memory, Go heap, and goroutines
+process_resident_memory_bytes{service_name="frontend"}
+go_memstats_heap_alloc_bytes{service_name="frontend"}
+go_goroutines{service_name="frontend"}
+
+# Average GC pause in seconds; no cycles in the window produces NaN
+rate(go_gc_duration_seconds_sum[5m]) / rate(go_gc_duration_seconds_count[5m])
+
+# Fraction of CPU enforcement periods throttled
+rate(cgroup_cpu_throttled_periods_total[5m]) / clamp_min(rate(cgroup_cpu_periods_total[5m]), 1e-9)
+
+# Cgroup memory as a percentage of a configured finite limit
+100 * cgroup_memory_usage_bytes / cgroup_memory_limit_bytes
+
+# Observed OOM kills
+increase(cgroup_memory_events_total{event="oom_kill"}[10m])
+```
+
+Runtime tests scrape independent registries and verify service identity and
+live Go/GC measurements. Cgroup fixtures cover root/nested membership, kernel
+unit conversions, finite/unlimited limits, bounded event labels, changing
+values, and missing/malformed/unsupported files. Run
+`go test -race -mod=vendor ./observability ./cmd/reservation`.
+
 ## Infrastructure log collection
 
 Alloy discovers containers every ten seconds and keeps only this Compose

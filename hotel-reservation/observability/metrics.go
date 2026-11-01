@@ -3,13 +3,16 @@ package observability
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel/attribute"
 	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
@@ -53,6 +56,22 @@ func serveMetrics(runtime *Runtime) (func(), error) {
 
 func newMetrics(res *resource.Resource) (*sdkmetric.MeterProvider, http.Handler, *RequestMetrics, error) {
 	registry := prometheus.NewRegistry()
+	identity := prometheus.Labels{}
+	for _, key := range []attribute.Key{"service.name", "service.version", "deployment.environment.name"} {
+		if value, ok := res.Set().Value(key); ok {
+			identity[strings.ReplaceAll(string(key), ".", "_")] = value.AsString()
+		}
+	}
+	registerer := prometheus.WrapRegistererWith(identity, registry)
+	for _, collector := range []prometheus.Collector{
+		collectors.NewGoCollector(),
+		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		newCgroupCollector("/proc/self/cgroup", "/sys/fs/cgroup"),
+	} {
+		if err := registerer.Register(collector); err != nil {
+			return nil, nil, nil, fmt.Errorf("register runtime metrics: %w", err)
+		}
+	}
 	exporter, err := otelprom.New(
 		otelprom.WithRegisterer(registry),
 		otelprom.WithoutTargetInfo(),
