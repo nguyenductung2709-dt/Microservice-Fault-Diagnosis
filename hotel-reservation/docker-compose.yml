@@ -32,6 +32,7 @@ services:
         APP_VERSION: ${APP_VERSION:-dev}
     image: deathstarbench/hotel-reservation:latest
     entrypoint: frontend
+    stop_grace_period: 30s
     ports:
       - "${HOTEL_HTTP_PORT:-5001}:5000"
     depends_on:
@@ -60,6 +61,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: profile
+    stop_grace_period: 30s
     depends_on:
       - mongodb-profile
       - memcached-profile
@@ -88,6 +90,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: search
+    stop_grace_period: 30s
     depends_on:
       - consul
     restart: always
@@ -114,6 +117,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: geo
+    stop_grace_period: 30s
     depends_on:
       - mongodb-geo
       - consul
@@ -141,6 +145,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: rate
+    stop_grace_period: 30s
     depends_on:
       - mongodb-rate
       - memcached-rate
@@ -167,6 +172,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: review
+    stop_grace_period: 30s
     container_name: 'hotel_reserv_review'
     depends_on:
       - mongodb-review
@@ -190,6 +196,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: attractions
+    stop_grace_period: 30s
     container_name: 'hotel_reserv_attractions'
     depends_on:
       - mongodb-attractions
@@ -214,6 +221,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: recommendation
+    stop_grace_period: 30s
     depends_on:
       - mongodb-recommendation
       - consul
@@ -241,6 +249,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: user
+    stop_grace_period: 30s
     depends_on:
       - mongodb-user
       - consul
@@ -268,6 +277,7 @@ services:
       - LOG_LEVEL
     image: deathstarbench/hotel-reservation:latest
     entrypoint: reservation
+    stop_grace_period: 30s
     depends_on:
       - mongodb-reservation
       - memcached-reserve
@@ -279,9 +289,21 @@ services:
         condition: any
 
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    image: jaegertracing/all-in-one:1.76.0
+    environment:
+      SPAN_STORAGE_TYPE: badger
+      BADGER_EPHEMERAL: "false"
+      BADGER_DIRECTORY_KEY: /tmp/jaeger/keys
+      BADGER_DIRECTORY_VALUE: /tmp/jaeger/values
+      BADGER_CONSISTENCY: "true"
+      BADGER_SPAN_STORE_TTL: ${JAEGER_TRACE_RETENTION:-168h}
+    volumes:
+      # /tmp is writable by the image's non-root user; Docker preserves its
+      # permissions when initializing the named volume.
+      - jaeger-data:/tmp
     ports:
       - "16686:16686"
+    stop_grace_period: 30s
     restart: always
     deploy:
       replicas: 1
@@ -300,6 +322,8 @@ services:
 
   alloy:
     image: grafana/alloy:v1.21.1
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-hotel-reservation}
     command:
       - run
       - --server.http.listen-addr=0.0.0.0:12345
@@ -344,6 +368,7 @@ services:
 
   memcached-rate:
     image: memcached:latest
+    command: ["memcached", "-v"]
     hostname: user-memcached
     environment:
       - MEMCACHED_CACHE_SIZE=128
@@ -359,6 +384,7 @@ services:
 
   memcached-review:
     image: memcached
+    command: ["memcached", "-v"]
     # hostname: user-memcached
     container_name: 'hotel_reserv_review_mmc'
     restart: always
@@ -371,6 +397,7 @@ services:
 
   memcached-profile:
     image: memcached:latest
+    command: ["memcached", "-v"]
     hostname: user-memcached
     environment:
       - MEMCACHED_CACHE_SIZE=128
@@ -386,6 +413,7 @@ services:
 
   memcached-reserve:
     image: memcached:latest
+    command: ["memcached", "-v"]
     hostname: user-memcached
     environment:
       - MEMCACHED_CACHE_SIZE=128
@@ -488,6 +516,7 @@ services:
         condition: any
 
 volumes:
+  jaeger-data:
   loki-data:
   alloy-data:
   grafana-data:

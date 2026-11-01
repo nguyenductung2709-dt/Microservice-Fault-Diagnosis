@@ -88,7 +88,7 @@ jobs:
           cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Test tracing, logging, and metrics
-        run: go test -race -mod=vendor ./observability/...
+        run: go test -race -mod=vendor ./observability/... ./cmd/reservation
 
   lint:
     name: Lint and static analysis
@@ -124,5 +124,7 @@ jobs:
         run: go build -mod=vendor ./cmd/...
       - name: Validate Compose configuration
         run: docker compose config --quiet
+      - name: Validate Alloy configuration
+        run: docker compose run --rm --no-deps alloy validate /etc/alloy/config.alloy
       - name: Build application container image
         run: docker build --build-arg APP_VERSION=${GITHUB_SHA} -t hotel-reservation:ci .
