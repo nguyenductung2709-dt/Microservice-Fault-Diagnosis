@@ -89,6 +89,8 @@ jobs:
           cache: true
       - name: Test tracing, logging, and metrics
         run: go test -race -mod=vendor ./observability/... ./cmd/reservation
+      - name: Test experiment cleanup and telemetry export
+        run: python3 -m unittest discover -s experiments -p 'test_*.py' -v
 
   lint:
     name: Lint and static analysis

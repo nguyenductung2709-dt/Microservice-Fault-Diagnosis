@@ -82,6 +82,10 @@ Open http://localhost:16686 to view traces. Make a request in the frontend, refr
 Application services and Jaeger have a 30-second Docker stop grace period so their bounded drains and telemetry/storage shutdowns can finish. Reservation database startup uses a ten-second context and emits a correlated dependency span. Connection or seed failures return through the shared runtime, which flushes finished spans before the process exits. Shutdown flushing requires a reachable trace backend; abrupt application termination such as SIGKILL can still discard spans in the application's memory buffer.
 
 ## Workload generation
+
+For repeatable RCA cases with baseline/incident/recovery windows, telemetry
+exports, and recovery journals, see the [five experiment scenarios](experiments/README.md).
+
 ```bash
 ../wrk2/wrk -D exp -t <num-threads> -c <num-conns> -d <duration> -L -s ./wrk2/scripts/hotel-reservation/mixed-workload_type_1.lua http://localhost:5001 -R <reqs-per-sec>
 ```

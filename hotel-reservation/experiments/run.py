@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Run one reversible local RCA case, or loop over the five-case catalog."""
+
+import argparse
+import concurrent.futures
+import contextlib
+import datetime
+import fcntl
+import json
+import math
+import os
+from pathlib import Path
+import secrets
+import signal
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from agent_input import prepare_agent_input
+from faults import Docker, Fault, SCENARIOS, write_json
+from telemetry import SERVICES, api, export
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HOTELS = "/hotels?inDate=2015-04-09&outDate=2015-04-10&lat=37.7867&lon=-122.4112&number=1"
+
+
+def utc(ns=None):
+    return datetime.datetime.fromtimestamp((ns or time.time_ns()) / 1e9, datetime.timezone.utc).isoformat()
+
+
+class Workload:
+    def __init__(self, base, rps, timeout):
+        self.base, self.rps, self.timeout = base, rps, timeout
+        self.phase = "warmup"
+        self.records = []
+        self.lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.slots = threading.BoundedSemaphore(16)
+        self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=16)
+        self.thread = threading.Thread(target=self.loop)
+
+    def save(self, record):
+        with self.lock:
+            self.records.append(record)
+
+    def request(self, route):
+        started = time.time_ns()
+        trace_id = secrets.token_hex(16)
+        record = {"started_unix_ns": started, "phase": self.phase, "route": route,
+                  "trace_id": trace_id, "status": 0, "error_type": "", "valid_response": False}
+        fields = None
+        if route == "/restaurants":
+            fields = urllib.parse.urlencode({"username": os.getenv("RCA_USERNAME", "Cornell_30"),
+                                             "password": os.getenv("RCA_PASSWORD", "0000000000"), "hotelId": "1"}).encode()
+        request = urllib.request.Request(self.base + (HOTELS if route == "/hotels" else route), data=fields,
+            headers={"traceparent": f"00-{trace_id}-{secrets.token_hex(8)}-01"})
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                payload = json.load(response)
+                record["status"] = response.status
+                record["valid_response"] = bool(payload.get("features")) if route == "/hotels" else "attractionIds" in payload
+        except urllib.error.HTTPError as error:
+            record.update(status=error.code, error_type="http_error")
+        except (TimeoutError, socket.timeout):
+            record["error_type"] = "timeout"
+        except urllib.error.URLError as error:
+            record["error_type"] = "timeout" if isinstance(error.reason, (TimeoutError, socket.timeout)) else "connection_error"
+        except (ValueError, OSError):
+            record["error_type"] = "invalid_response"
+        finally:
+            record["duration_ms"] = round((time.time_ns() - started) / 1e6, 3)
+            self.save(record)
+            self.slots.release()
+
+    def loop(self):
+        sequence, due = 0, time.monotonic()
+        while not self.stop_event.is_set():
+            if self.stop_event.wait(max(0, due - time.monotonic())):
+                break
+            route = "/hotels" if sequence % 2 == 0 else "/restaurants"
+            if self.slots.acquire(blocking=False):
+                self.pool.submit(self.request, route)
+            else:
+                self.save({"started_unix_ns": time.time_ns(), "phase": self.phase, "route": route,
+                           "trace_id": None, "status": 0, "error_type": "load_generator_saturated",
+                           "valid_response": False, "duration_ms": 0})
+            sequence += 1
+            due = max(due + 1 / self.rps, time.monotonic())
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
+        if self.thread.ident is not None:
+            self.thread.join()
+        self.pool.shutdown(wait=True)
+
+
+@contextlib.contextmanager
+def project_lock(project, recovering=False):
+    # flock is released even after SIGKILL. The last journal remains discoverable.
+    path = Path("/tmp") / ("hotel-rca-" + project + ".lock")
+    with path.open("a+") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError("Another experiment is running for this Compose project") from error
+        handle.seek(0)
+        previous = handle.read().strip()
+        if previous and Path(previous).exists() and not recovering:
+            state = json.loads(Path(previous).read_text())
+            if not state.get("cleanup_complete"):
+                raise RuntimeError("Recover the unfinished case first: " + str(Path(previous).parents[1]))
+        yield handle
+
+
+def preflight(endpoints):
+    deadline = time.monotonic() + 45
+    while True:
+        targets = api(endpoints["prometheus"], "/api/v1/targets")["data"]["activeTargets"]
+        health = {target["labels"]["instance"].split(":")[0]: target["health"] for target in targets
+                  if target["labels"].get("job") == "hotel-reservation"}
+        if all(health.get(service) == "up" for service in SERVICES):
+            break
+        if time.monotonic() >= deadline:
+            raise RuntimeError("All ten Prometheus application targets must be up before a case: " + str(health))
+        time.sleep(2)
+    api(endpoints["loki"], "/loki/api/v1/labels")
+    api(endpoints["jaeger"], "/api/services")
+
+
+def phase_stats(records, phase):
+    rows = [row for row in records if row["phase"] == phase]
+    latencies = sorted(row["duration_ms"] for row in rows)
+    successes = sum(row["status"] == 200 and row["valid_response"] for row in rows)
+    return {"requests": len(rows), "success_rate": successes / len(rows) if rows else 0,
+            "p95_ms": latencies[max(0, math.ceil(.95 * len(rows)) - 1)] if rows else None}
+
+
+def assess(scenario, phases, records, series, logs, traces, missing):
+    stats = {name: phase_stats(records, name) for name in ("baseline", "incident", "recovery")}
+    checks = {"baseline_healthy": stats["baseline"]["success_rate"] >= .95,
+              "recovery_healthy": stats["recovery"]["success_rate"] >= .95,
+              "generator_kept_up": not any(row["error_type"] == "load_generator_saturated" for row in records),
+              "metrics_exported": bool(series), "logs_exported": bool(logs), "traces_exported": bool(traces),
+              "trace_coverage": len(traces) / (len(traces) + len(missing)) >= .9 if traces or missing else False}
+    incident = phases.get("incident", {})
+    lower, upper = incident.get("start_unix_ns", 0), incident.get("end_unix_ns", 0)
+    events = []
+    for entry in logs:
+        if lower <= int(entry["timestamp_unix_ns"]) <= upper:
+            try:
+                events.append(json.loads(entry["line"]))
+            except ValueError:
+                pass
+
+    def values(name, service, window="incident"):
+        bounds = phases.get(window, {})
+        return [float(value) for item in series
+                if item["metric"].get("__name__") == name and
+                item["metric"].get("service_name", item["metric"].get("instance", "").split(":")[0]) == service
+                for timestamp, value in item["values"] if bounds.get("start_unix_ns", 0) / 1e9 <= timestamp <= bounds.get("end_unix_ns", 0) / 1e9]
+
+    for window in ("baseline", "recovery"):
+        checks[window + "_scrape_coverage"] = all(1 in values("up", service, window) for service in SERVICES)
+
+    if scenario == "healthy":
+        checks["control_healthy"] = stats["incident"]["success_rate"] >= .95
+    elif scenario == "profile-cache-outage":
+        checks["cache_failure_observed"] = any(isinstance(event, dict) and event.get("event") == "dependency.failed" and
+                                               event.get("dependency.name") == "memcached-profile" for event in events)
+    elif scenario == "attractions-db-outage":
+        checks["database_failure_observed"] = any(isinstance(event, dict) and event.get("event") == "dependency.failed" and
+                                                  event.get("dependency.name") == "mongodb-attractions" for event in events)
+        checks["request_impact_observed"] = any(row["phase"] == "incident" and row["route"] == "/restaurants" and row["status"] != 200 for row in records)
+    elif scenario == "rate-service-stall":
+        checks["scrape_failure_observed"] = 0 in values("up", "rate")
+        checks["request_impact_observed"] = any(row["phase"] == "incident" and row["route"] == "/hotels" and row["status"] != 200 for row in records)
+    elif scenario == "frontend-cpu-contention":
+        throttled = values("cgroup_cpu_throttled_seconds_total", "frontend")
+        checks["cpu_throttling_observed"] = len(throttled) >= 2 and max(throttled) > min(throttled)
+        checks["temporary_cpu_limit_observed"] = any(abs(value - .25) < .001 for value in values("cgroup_cpu_limit_cores", "frontend"))
+    return {"passed": all(checks.values()), "checks": checks, "http": stats,
+            "log_entries": len(logs), "traces": len(traces), "missing_traces": len(missing)}
+
+
+def run_case(docker, endpoints, scenario, args, lock):
+    preflight(endpoints)
+    case_id = secrets.token_hex(12)
+    case = args.output / (datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + case_id)
+    observations, control = case / "agent_input", case / "control"
+    observations.mkdir(parents=True)
+    fault = Fault(docker, control / "recovery.json")
+    fault.prepare(scenario, case_id, args.phase_seconds)
+    lock.seek(0)
+    lock.truncate()
+    lock.write(str(fault.journal.resolve()))
+    lock.flush()
+    workload = Workload(endpoints["frontend"], args.rps, args.request_timeout)
+    phases, error, cleanup_error = {}, None, None
+    print(f"{scenario}: {case}", flush=True)
+    def phase(name, duration, action=None):
+        workload.phase = name
+        phases[name] = {"start_unix_ns": time.time_ns()}
+        print(f"  {utc()} {name} ({duration:g}s)", flush=True)
+        try:
+            if action:
+                action()
+                phases[name]["action_completed_unix_ns"] = time.time_ns()
+            deadline = time.monotonic() + duration
+            while time.monotonic() < deadline:
+                time.sleep(min(.2, max(0, deadline - time.monotonic())))
+        finally:
+            phases[name]["end_unix_ns"] = time.time_ns()
+
+    try:
+        workload.start()
+        phase("warmup", args.warmup_seconds)
+        if phase_stats(workload.records, "warmup")["success_rate"] < .95:
+            raise RuntimeError("Warm-up failed; verify seed dates, demo credentials, and service health")
+        phase("baseline", args.phase_seconds)
+        if phase_stats(workload.records, "baseline")["success_rate"] < .95:
+            raise RuntimeError("Baseline is unhealthy; no fault was injected")
+        phase("incident", args.phase_seconds, fault.apply)
+        phase("recovery", args.phase_seconds, fault.restore)
+    except BaseException as failure:
+        error = failure
+    finally:
+        try:
+            fault.restore()
+        except BaseException as failure:
+            cleanup_error = failure
+        finally:
+            workload.stop()
+    end_ns = time.time_ns()
+    start_ns = phases.get("baseline", phases.get("warmup"))["start_unix_ns"]
+    quality = {"passed": False, "error": "Export did not complete"}
+    truth = {"scenario": scenario, **SCENARIOS[scenario], "case_id": case_id,
+             "start_unix_ns": start_ns, "end_unix_ns": end_ns, "phases": phases,
+             "workload": {"rps": args.rps, "request_timeout_seconds": args.request_timeout,
+                          "routes": ["GET /hotels", "POST /restaurants"], "writes_bookings": False},
+             "execution_error": str(error) if error else None,
+             "cleanup_error": str(cleanup_error) if cleanup_error else None,
+             "status": "aborted" if error or cleanup_error else "exporting", "validation": quality}
+    write_json(control / "ground_truth.json", truth)
+    try:
+        series, logs, traces, missing = export(endpoints, docker.project, start_ns, end_ns,
+                                               workload.records, observations, args.settle_seconds)
+        prepare_agent_input(observations, start_ns, end_ns, workload.records)
+        quality = assess(scenario, phases, workload.records, series, logs, traces, missing)
+        quality["checks"]["cleanup_complete"] = bool(fault.state.get("cleanup_complete"))
+        quality["passed"] = quality["passed"] and all(quality["checks"].values()) and not error and not cleanup_error
+    except Exception as failure:
+        quality["error"] = str(failure)
+    truth["validation"] = quality
+    truth["status"] = "aborted" if error or cleanup_error else ("completed" if quality["passed"] else "failed")
+    write_json(control / "ground_truth.json", truth)
+    print(f"  {'PASS' if quality['passed'] else 'FAIL'}: {json.dumps(quality.get('checks', quality))}", flush=True)
+    if cleanup_error:
+        raise RuntimeError(f"Cleanup failed. Run recover for {case}: {cleanup_error}")
+    if isinstance(error, (KeyboardInterrupt, SystemExit)):
+        raise KeyboardInterrupt
+    return quality["passed"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", help="Existing Docker Compose project")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list")
+    run = commands.add_parser("run")
+    selection = run.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--scenario", choices=SCENARIOS)
+    selection.add_argument("--all", action="store_true")
+    run.add_argument("--repeat", type=int, default=1)
+    run.add_argument("--quick", action="store_true", help="20-second phases for smoke validation")
+    run.add_argument("--phase-seconds", type=float)
+    run.add_argument("--warmup-seconds", type=float)
+    run.add_argument("--rps", type=float, default=2)
+    run.add_argument("--request-timeout", type=float, default=3)
+    run.add_argument("--settle-seconds", type=float, default=10)
+    run.add_argument("--output", type=Path, default=Path(__file__).resolve().parent / "artifacts")
+    recover = commands.add_parser("recover")
+    recover.add_argument("case", type=Path)
+    args = parser.parse_args()
+    if args.command == "list":
+        for name, definition in SCENARIOS.items():
+            print(f"{name:27} {definition['title']}")
+        return 0
+    docker = Docker(ROOT, args.project)
+    with project_lock(docker.project, recovering=args.command == "recover") as lock:
+        if args.command == "recover":
+            fault = Fault(docker, args.case / "control" / "recovery.json")
+            if not fault.state or fault.state["project"] != docker.project:
+                raise RuntimeError("Recovery journal does not match the selected project")
+            fault.restore()
+            print("Recovery complete", flush=True)
+            return 0
+        args.phase_seconds = args.phase_seconds if args.phase_seconds is not None else (20 if args.quick else 120)
+        args.warmup_seconds = args.warmup_seconds if args.warmup_seconds is not None else (10 if args.quick else 20)
+        if not all(math.isfinite(value) for value in (args.phase_seconds, args.warmup_seconds, args.rps, args.request_timeout, args.settle_seconds)) or args.phase_seconds < 20 or args.warmup_seconds < 5 or args.rps <= 0 or args.request_timeout <= 0 or args.repeat < 1 or args.settle_seconds < 0:
+            raise RuntimeError("Use phases >=20s, warm-up >=5s, positive RPS/timeout/repetitions, and nonnegative settle time")
+        args.output = args.output.resolve()
+        endpoints = {name: docker.url(name, port) for name, port in
+                     [("frontend", 5000), ("prometheus", 9090), ("loki", 3100), ("jaeger", 16686)]}
+        success = True
+        for _ in range(args.repeat):
+            for scenario in SCENARIOS if args.all else [args.scenario]:
+                success = run_case(docker, endpoints, scenario, args, lock) and success
+        return 0 if success else 1
+
+
+if __name__ == "__main__":
+    def terminate(_signal, _frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("Interrupted; cleanup attempted. Use recover if its journal is unfinished.", file=sys.stderr)
+        raise SystemExit(130)
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        raise SystemExit(1)
