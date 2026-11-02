@@ -74,7 +74,7 @@ func (b *capturedLogs) Write(p []byte) (int, error) {
 	defer b.Unlock()
 	return b.Buffer.Write(p)
 }
-func (b *capturedLogs) snapshot() string { b.Lock(); defer b.Unlock(); return b.Buffer.String() }
+func (b *capturedLogs) snapshot() string { b.Lock(); defer b.Unlock(); return b.String() }
 
 func serveTestGRPC(t *testing.T, options []grpc.ServerOption, register func(*grpc.Server)) string {
 	t.Helper()
@@ -85,8 +85,13 @@ func serveTestGRPC(t *testing.T, options []grpc.ServerOption, register func(*grp
 	server := grpc.NewServer(options...)
 	register(server)
 	stopped := make(chan struct{})
-	go func() { defer close(stopped); server.Serve(listener) }()
-	t.Cleanup(func() { server.GracefulStop(); <-stopped; listener.Close() })
+	go func() {
+		defer close(stopped)
+		if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve gRPC: %v", err)
+		}
+	}()
+	t.Cleanup(func() { server.GracefulStop(); <-stopped })
 	return listener.Addr().String()
 }
 
@@ -117,7 +122,11 @@ func TestSearchLoggingOverGRPC(t *testing.T) {
 			t.Cleanup(func() { log.Logger = previous })
 			exporter := tracetest.NewInMemoryExporter()
 			provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-			t.Cleanup(func() { provider.Shutdown(context.Background()) })
+			t.Cleanup(func() {
+				if err := provider.Shutdown(context.Background()); err != nil {
+					t.Error(err)
+				}
+			})
 			geoAddr := serveTestGRPC(t, nil, func(server *grpc.Server) { geo.RegisterGeoServer(server, geoFixture{}) })
 			rateAddr := serveTestGRPC(t, nil, func(server *grpc.Server) { rate.RegisterRateServer(server, rateFixture{}) })
 			if tc.failure != "" {
@@ -126,7 +135,9 @@ func TestSearchLoggingOverGRPC(t *testing.T) {
 					t.Fatal(err)
 				}
 				address := closed.Addr().String()
-				closed.Close()
+				if err := closed.Close(); err != nil {
+					t.Fatal(err)
+				}
 				if tc.failure == "geo" {
 					geoAddr = address
 				} else {
@@ -138,7 +149,11 @@ func TestSearchLoggingOverGRPC(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() { conn.Close() })
+				t.Cleanup(func() {
+					if err := conn.Close(); err != nil {
+						t.Error(err)
+					}
+				})
 				return conn
 			}
 			s := &Server{geoClient: geo.NewGeoClient(dial(geoAddr, "srv-geo")), rateClient: rate.NewRateClient(dial(rateAddr, "srv-rate"))}
@@ -147,7 +162,11 @@ func TestSearchLoggingOverGRPC(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { connection.Close() })
+			t.Cleanup(func() {
+				if err := connection.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			result, err := pb.NewSearchClient(connection).Nearby(ctx, &pb.NearbyRequest{Lat: tc.lat, Lon: 42.98765, InDate: tc.date, OutDate: "private-end-date"})

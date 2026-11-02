@@ -206,7 +206,10 @@ func ServeHTTP(ctx context.Context, server *http.Server, tls bool) error {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := server.Shutdown(shutdownCtx); err != nil {
-				server.Close()
+				if err := server.Close(); err != nil {
+					logger := Logger(ctx)
+					logger.Error().Str("error.type", ErrorType(err)).Msg("Could not close HTTP server")
+				}
 			}
 		case <-finished:
 		}

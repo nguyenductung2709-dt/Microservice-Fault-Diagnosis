@@ -122,7 +122,9 @@ func TestCapacityOnColdWarmAndPartialCache(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			if stage == "partial" {
 				cache.clear()
-				cache.Set(&memcache.Item{Key: s.capacityKey("1"), Value: []byte("2")})
+				if err := cache.Set(&memcache.Item{Key: s.capacityKey("1"), Value: []byte("2")}); err != nil {
+					t.Fatal(err)
+				}
 			}
 			assertAvailable(t, s, request("2030-06-01", "2030-06-02", 1), true)
 			assertAvailable(t, s, request("2030-06-01", "2030-06-02", 2), false)

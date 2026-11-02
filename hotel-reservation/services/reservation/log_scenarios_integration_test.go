@@ -49,9 +49,17 @@ func TestReservationLogScenariosIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer mongoClient.Disconnect(context.Background())
+	defer func() {
+		if err := mongoClient.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := mongoClient.Database("reservation_log_test_" + uuid.NewString())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	if _, err := db.Collection("number").InsertOne(ctx, bson.M{"hotelId": "1", "numberOfRoom": 2}); err != nil {
 		t.Fatal(err)
 	}
@@ -63,13 +71,22 @@ func TestReservationLogScenariosIntegration(t *testing.T) {
 	server := grpc.NewServer(observability.GRPCServerOption(runtime.TracerProvider))
 	pb.RegisterReservationServer(server, s)
 	stopped := make(chan struct{})
-	go func() { defer close(stopped); server.Serve(listener) }()
+	go func() {
+		defer close(stopped)
+		if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve gRPC: %v", err)
+		}
+	}()
 	defer func() { server.GracefulStop(); <-stopped }()
 	connection, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()), observability.GRPCClientOption(runtime.TracerProvider))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close()
+	defer func() {
+		if err := connection.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	client := pb.NewReservationClient(connection)
 	invoke := func(label, in, out string, rooms int32, expected codes.Code, accepted bool) {
 		t.Helper()
@@ -95,14 +112,20 @@ func TestReservationLogScenariosIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	closedAddr := closed.Addr().String()
-	closed.Close()
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
 	s.cache = memcache.New(closedAddr)
 	invoke("cache_connection_refused", "2030-07-01", "2030-07-02", 1, codes.OK, true)
 	broken, err := mongo.Connect(ctx, options.Client().ApplyURI("mongodb://"+closedAddr).SetServerSelectionTimeout(150*time.Millisecond))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer broken.Disconnect(context.Background())
+	defer func() {
+		if err := broken.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	s.store = mongoReservationStore{db: broken.Database(db.Name())}
 	invoke("mongo_unreachable", "2030-08-01", "2030-08-02", 1, codes.Internal, false)
 	count, err := db.Collection("reservation").CountDocuments(ctx, bson.M{})

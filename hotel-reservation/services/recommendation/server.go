@@ -2,6 +2,7 @@ package recommendation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -81,7 +82,12 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("listen for recommendation RPCs: %w", err)
 	}
 
-	defer lis.Close()
+	defer func() {
+		if err := lis.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			logger := observability.Logger(ctx)
+			logger.Error().Err(err).Msg("Could not close recommendation listener")
+		}
+	}()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
@@ -96,7 +102,10 @@ func (s *Server) Run(ctx context.Context) error {
 
 // Shutdown cleans up any processes
 func (s *Server) Shutdown() {
-	s.Registry.Deregister(s.uuid)
+	if err := s.Registry.Deregister(s.uuid); err != nil {
+		logger := observability.Logger(context.Background())
+		logger.Error().Err(err).Str("dependency.name", "consul").Msg("Could not deregister recommendation service")
+	}
 }
 
 // GetRecommendations returns recommendations within a given requirement.
@@ -154,7 +163,8 @@ func (s *Server) GetRecommendations(ctx context.Context, req *pb.Request) (resul
 	}
 	res := &pb.Result{HotelIds: []string{}}
 	require := req.Require
-	if require == "dis" {
+	switch require {
+	case "dis":
 		p1 := &geoindex.GeoPoint{
 			Pid:  "",
 			Plat: req.Lat,
@@ -181,7 +191,7 @@ func (s *Server) GetRecommendations(ctx context.Context, req *pb.Request) (resul
 				res.HotelIds = append(res.HotelIds, hotel.HId)
 			}
 		}
-	} else if require == "rate" {
+	case "rate":
 		max := 0.0
 		for _, hotel := range s.hotels {
 			if hotel.HRate > max {
@@ -193,7 +203,7 @@ func (s *Server) GetRecommendations(ctx context.Context, req *pb.Request) (resul
 				res.HotelIds = append(res.HotelIds, hotel.HId)
 			}
 		}
-	} else if require == "price" {
+	case "price":
 		min := math.MaxFloat64
 		for _, hotel := range s.hotels {
 			if hotel.HPrice < min {
@@ -239,7 +249,7 @@ func loadRecommendations(ctx context.Context, collection *mongo.Collection) (res
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	// Cursor.All closes the cursor, including on failure.
 	var hotels []Hotel
 	if err = cursor.All(ctx, &hotels); err != nil {
 		return nil, err

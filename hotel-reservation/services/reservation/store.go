@@ -102,7 +102,7 @@ func (s mongoReservationStore) overlapping(ctx context.Context, hotelID, in, out
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	// Cursor.All closes the cursor, including on failure.
 	var bookings []reservation
 	if err := cursor.All(ctx, &bookings); err != nil {
 		return nil, err

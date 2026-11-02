@@ -27,9 +27,17 @@ func TestMongoInventoryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := client.Database("reservation_test_" + uuid.New().String())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	_, err = db.Collection("number").InsertMany(ctx, []interface{}{number{HotelId: "1", Number: 2}, number{HotelId: "2", Number: 2}})
 	if err != nil {
 		t.Fatal(err)
@@ -51,8 +59,12 @@ func TestMongoInventoryIntegration(t *testing.T) {
 	assertAvailable(t, s, request("2030-06-04", "2030-06-05", 2), true)
 	// Delete only keys belonging to this test's namespace to force real cache misses.
 	if s.MemcClient != nil {
-		s.MemcClient.Delete(s.capacityKey("1"))
-		s.MemcClient.Delete(s.nightKey("1", stayNight{"2030-06-02", "2030-06-03"}))
+		if err := s.MemcClient.Delete(s.capacityKey("1")); err != nil && err != memcache.ErrCacheMiss {
+			t.Fatal(err)
+		}
+		if err := s.MemcClient.Delete(s.nightKey("1", stayNight{"2030-06-02", "2030-06-03"})); err != nil && err != memcache.ErrCacheMiss {
+			t.Fatal(err)
+		}
 	}
 	assertAvailable(t, s, request("2030-06-02", "2030-06-03", 1), false)
 	// A fresh process must recover counts from durable booking records.

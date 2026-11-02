@@ -27,9 +27,17 @@ func TestAttractionsStorageLoggingIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := client.Database("attractions_log_test_" + uuid.NewString())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	for category, idField := range map[string]string{"hotels": "hotelId", "restaurants": "restaurantId", "museums": "museumId", "cinemas": "cinemaId"} {
 		for _, scenario := range []string{"loaded", "empty", "malformed", "invalid_coordinates"} {
 			t.Run(category+"/"+scenario, func(t *testing.T) {
@@ -37,9 +45,10 @@ func TestAttractionsStorageLoggingIntegration(t *testing.T) {
 				collection := db.Collection(category + "_" + scenario)
 				if scenario != "empty" {
 					doc := bson.M{idField: "private-place", "lat": 37.78, "lon": -122.41, "restaurantName": "private-name", "rating": 4.2}
-					if scenario == "malformed" {
+					switch scenario {
+					case "malformed":
 						doc["lat"] = "private-not-a-number"
-					} else if scenario == "invalid_coordinates" {
+					case "invalid_coordinates":
 						doc["lat"] = 91.12345
 					}
 					if _, err := collection.InsertOne(ctx, doc); err != nil {

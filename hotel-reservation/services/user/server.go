@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -77,7 +78,12 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("listen for user RPCs: %w", err)
 	}
 
-	defer lis.Close()
+	defer func() {
+		if err := lis.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			logger := observability.Logger(ctx)
+			logger.Error().Err(err).Msg("Could not close user listener")
+		}
+	}()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
@@ -92,7 +98,10 @@ func (s *Server) Run(ctx context.Context) error {
 
 // Shutdown cleans up any processes
 func (s *Server) Shutdown() {
-	s.Registry.Deregister(s.uuid)
+	if err := s.Registry.Deregister(s.uuid); err != nil {
+		logger := observability.Logger(context.Background())
+		logger.Error().Err(err).Str("dependency.name", "consul").Msg("Could not deregister user service")
+	}
 }
 
 // CheckUser returns whether the username and password are correct.
@@ -165,7 +174,7 @@ func loadUsers(ctx context.Context, collection *mongo.Collection) (result map[st
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	// Cursor.All closes the cursor, including on failure.
 	var users []User
 	if err = cursor.All(ctx, &users); err != nil {
 		return nil, err

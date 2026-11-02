@@ -40,7 +40,7 @@ func (b *userLogBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
-func (b *userLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.Buffer.String() }
+func (b *userLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.String() }
 
 func userLogging(t *testing.T) (*userLogBuffer, *sdktrace.TracerProvider, *tracetest.InMemoryExporter) {
 	t.Helper()
@@ -51,7 +51,9 @@ func userLogging(t *testing.T) (*userLogBuffer, *sdktrace.TracerProvider, *trace
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
-		provider.Shutdown(context.Background())
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
 		log.Logger = previous
 		otel.SetTracerProvider(previousProvider)
 	})
@@ -114,13 +116,22 @@ func TestAuthenticationLoggingOverGRPC(t *testing.T) {
 			server := grpc.NewServer(observability.GRPCServerOption(provider))
 			pb.RegisterUserServer(server, s)
 			stopped := make(chan struct{})
-			go func() { defer close(stopped); server.Serve(listener) }()
-			t.Cleanup(func() { server.Stop(); <-stopped; listener.Close() })
+			go func() {
+				defer close(stopped)
+				if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+					t.Errorf("serve gRPC: %v", err)
+				}
+			}()
+			t.Cleanup(func() { server.Stop(); <-stopped })
 			conn, err := dialer.Dial(listener.Addr().String(), dialer.WithTracerProvider(provider))
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { conn.Close() })
+			t.Cleanup(func() {
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			result, err := pb.NewUserClient(conn).CheckUser(ctx, &pb.Request{Username: tc.username, Password: tc.password})
@@ -179,11 +190,12 @@ func TestAuthenticationInvalidAndCanceledRequests(t *testing.T) {
 			output, provider, _ := userLogging(t)
 			ctx, span := provider.Tracer("test").Start(context.Background(), "request")
 			defer span.End()
-			if tc.name == "canceled" {
+			switch tc.name {
+			case "canceled":
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
-			} else if tc.name == "expired" {
+			case "expired":
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
 				defer cancel()
@@ -206,7 +218,11 @@ func TestUserLoadFailureLogging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	result, err := loadUsers(context.Background(), client.Database("private-db").Collection("private-users"))
 	if err == nil || result != nil {
 		t.Fatal("failed load must not publish credentials")

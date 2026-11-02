@@ -28,19 +28,35 @@ func TestReviewStorageLoggingIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := client.Database("review_log_test_" + uuid.NewString())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	cache := memcache.New(cacheAddr)
 	cache.Timeout = time.Second
-	defer cache.Close()
+	defer func() {
+		if err := cache.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	for _, scenario := range []string{"miss_then_hit", "corrupt", "empty", "malformed_database"} {
 		t.Run(scenario, func(t *testing.T) {
 			output, provider, _ := reviewLogging(t)
 			requestCtx, span := provider.Tracer("test").Start(ctx, "request")
 			defer span.End()
 			key := "private-" + uuid.NewString()
-			defer cache.Delete(key)
+			defer func() {
+				if err := cache.Delete(key); err != nil && err != memcache.ErrCacheMiss {
+					t.Error(err)
+				}
+			}()
 			collection := db.Collection(scenario)
 			if scenario != "empty" {
 				// MongoDB doubles require the explicit float32 rating conversion.

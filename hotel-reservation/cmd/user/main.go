@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io/ioutil"
 	"os"
 	"strconv"
 
@@ -20,14 +19,7 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
 
 	log.Info().Str("event", "configuration.loading").Msg("Loading user configuration")
-	jsonFile, err := os.Open("config.json")
-	if err != nil {
-		return fmt.Errorf("read user configuration: %w", err)
-	}
-
-	defer jsonFile.Close()
-
-	byteValue, err := ioutil.ReadAll(jsonFile)
+	byteValue, err := os.ReadFile("config.json")
 	if err != nil {
 		return fmt.Errorf("read user configuration: %w", err)
 	}
