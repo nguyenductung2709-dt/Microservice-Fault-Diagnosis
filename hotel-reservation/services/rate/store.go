@@ -42,7 +42,7 @@ func (s mongoRateStore) rates(ctx context.Context, id string) (RatePlans, error)
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	// Cursor.All closes the cursor, including on failure.
 	var rows RatePlans
 	if err := cursor.All(ctx, &rows); err != nil {
 		return nil, err

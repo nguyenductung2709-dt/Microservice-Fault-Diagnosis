@@ -32,16 +32,32 @@ func TestProfileLoggingDependenciesIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := client.Database("profile_log_test_" + uuid.NewString())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	for _, scenario := range []string{"cold_and_warm", "missing", "partial", "cache_connection_refused", "mongo_unreachable", "malformed_document", "null_cache"} {
 		t.Run(scenario, func(t *testing.T) {
 			output, provider, exporter := profileLogging(t)
 			id, missingID := "private-test-"+uuid.NewString(), "private-missing-"+uuid.NewString()
 			cache := memcache.New(cacheAddr)
-			defer cache.Delete(id)
-			defer cache.Delete(missingID)
+			defer func() {
+				if err := cache.Delete(id); err != nil && err != memcache.ErrCacheMiss {
+					t.Error(err)
+				}
+			}()
+			defer func() {
+				if err := cache.Delete(missingID); err != nil && err != memcache.ErrCacheMiss {
+					t.Error(err)
+				}
+			}()
 			collection := db.Collection(scenario)
 			if scenario != "missing" {
 				var address any = bson.M{"city": "private-city", "lat": 37.78, "lon": -122.41}
@@ -73,7 +89,9 @@ func TestProfileLoggingDependenciesIntegration(t *testing.T) {
 					t.Fatal(err)
 				}
 				address := closed.Addr().String()
-				closed.Close()
+				if err := closed.Close(); err != nil {
+					t.Fatal(err)
+				}
 				if scenario == "cache_connection_refused" {
 					s.cache = memcache.New(address)
 				} else {
@@ -81,7 +99,11 @@ func TestProfileLoggingDependenciesIntegration(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					defer broken.Disconnect(context.Background())
+					defer func() {
+						if err := broken.Disconnect(context.Background()); err != nil {
+							t.Error(err)
+						}
+					}()
 					s.store = mongoProfileStore{broken.Database(db.Name()).Collection(scenario)}
 					wantCode, wantProfiles = codes.DeadlineExceeded, 0
 				}

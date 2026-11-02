@@ -40,7 +40,7 @@ func (b *geoLogBuffer) Write(p []byte) (int, error) {
 	defer b.Unlock()
 	return b.Buffer.Write(p)
 }
-func (b *geoLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.Buffer.String() }
+func (b *geoLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.String() }
 
 func geoLogging(t *testing.T) (*geoLogBuffer, *sdktrace.TracerProvider, *tracetest.InMemoryExporter) {
 	t.Helper()
@@ -55,7 +55,9 @@ func geoLogging(t *testing.T) (*geoLogBuffer, *sdktrace.TracerProvider, *tracete
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
-		provider.Shutdown(context.Background())
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
 		log.Logger = previous
 		otel.SetTracerProvider(previousProvider)
 	})
@@ -124,13 +126,22 @@ func TestGeoLookupLoggingOverGRPC(t *testing.T) {
 			server := grpc.NewServer(observability.GRPCServerOption(provider))
 			pb.RegisterGeoServer(server, s)
 			stopped := make(chan struct{})
-			go func() { defer close(stopped); server.Serve(listener) }()
+			go func() {
+				defer close(stopped)
+				if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+					t.Errorf("serve gRPC: %v", err)
+				}
+			}()
 			defer func() { server.GracefulStop(); <-stopped }()
 			conn, err := dialer.Dial(listener.Addr().String(), dialer.WithTracerProvider(provider))
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close()
+			defer func() {
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			result, err := pb.NewGeoClient(conn).Nearby(ctx, &pb.Request{Lat: tc.lat, Lon: tc.lon})

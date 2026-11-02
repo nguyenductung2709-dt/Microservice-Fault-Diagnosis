@@ -26,7 +26,7 @@ func (s mongoHotelStore) hotel(ctx context.Context, id string) (point, error) {
 	if err != nil {
 		return point{}, err
 	}
-	defer cursor.Close(ctx)
+	// Cursor.All closes the cursor, including on failure.
 	var hotels []point
 	if err := cursor.All(ctx, &hotels); err != nil {
 		return point{}, err
@@ -102,7 +102,7 @@ func loadAttractionIndex(ctx context.Context, collection *mongo.Collection, cate
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	// Cursor.All closes the cursor, including on failure.
 	var rows []indexRecord
 	if err = cursor.All(ctx, &rows); err != nil {
 		return nil, err

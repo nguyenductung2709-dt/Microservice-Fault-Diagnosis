@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
-	"io/ioutil"
+	"fmt"
 	"os"
 	"strconv"
 
@@ -19,16 +19,14 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
 
 	log.Info().Msg("Reading config...")
-	jsonFile, err := os.Open("config.json")
+	byteValue, err := os.ReadFile("config.json")
 	if err != nil {
-		log.Error().Msgf("Got error while reading config: %v", err)
+		return fmt.Errorf("read frontend configuration: %w", err)
 	}
-	defer jsonFile.Close()
-
-	byteValue, _ := ioutil.ReadAll(jsonFile)
-
 	var result map[string]string
-	json.Unmarshal([]byte(byteValue), &result)
+	if err := json.Unmarshal(byteValue, &result); err != nil {
+		return fmt.Errorf("decode frontend configuration: %w", err)
+	}
 
 	servPort, _ := strconv.Atoi(result["FrontendPort"])
 	servIP := result["FrontendIP"]

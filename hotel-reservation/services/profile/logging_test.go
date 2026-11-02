@@ -43,7 +43,7 @@ func (b *profileLogBuffer) Write(p []byte) (int, error) {
 	defer b.Unlock()
 	return b.Buffer.Write(p)
 }
-func (b *profileLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.Buffer.String() }
+func (b *profileLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.String() }
 
 func profileLogging(t *testing.T) (*profileLogBuffer, *sdktrace.TracerProvider, *tracetest.InMemoryExporter) {
 	t.Helper()
@@ -58,7 +58,9 @@ func profileLogging(t *testing.T) (*profileLogBuffer, *sdktrace.TracerProvider, 
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
-		provider.Shutdown(context.Background())
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
 		log.Logger = previous
 		otel.SetTracerProvider(previousProvider)
 	})
@@ -144,13 +146,22 @@ func profileTestClient(t *testing.T, s *Server, provider trace.TracerProvider) p
 	server := grpc.NewServer(observability.GRPCServerOption(provider))
 	pb.RegisterProfileServer(server, s)
 	stopped := make(chan struct{})
-	go func() { defer close(stopped); server.Serve(listener) }()
+	go func() {
+		defer close(stopped)
+		if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve gRPC: %v", err)
+		}
+	}()
 	t.Cleanup(func() { server.GracefulStop(); <-stopped })
 	conn, err := dialer.Dial(listener.Addr().String(), dialer.WithTracerProvider(provider))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() {
+		if err := conn.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return pb.NewProfileClient(conn)
 }
 

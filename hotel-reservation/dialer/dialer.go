@@ -9,6 +9,7 @@ import (
 	consul "github.com/hashicorp/consul/api"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 )
 
@@ -44,7 +45,7 @@ func Dial(name string, opts ...DialOption) (*grpc.ClientConn, error) {
 	if tlsopt := tls.GetDialOpt(); tlsopt != nil {
 		dialopts = append(dialopts, tlsopt)
 	} else {
-		dialopts = append(dialopts, grpc.WithInsecure())
+		dialopts = append(dialopts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	}
 
 	for _, fn := range opts {
@@ -55,7 +56,9 @@ func Dial(name string, opts ...DialOption) (*grpc.ClientConn, error) {
 		dialopts = append(dialopts, opt)
 	}
 
-	conn, err := grpc.Dial(name, dialopts...)
+	// Dial retains the existing passthrough resolver and eager connection
+	// behavior; switching to NewClient would change the public Dial contract.
+	conn, err := grpc.Dial(name, dialopts...) //nolint:staticcheck // Preserve legacy resolver and connection behavior.
 	if err != nil {
 		return nil, fmt.Errorf("failed to dial %s: %v", name, err)
 	}

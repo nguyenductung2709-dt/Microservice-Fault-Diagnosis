@@ -25,9 +25,17 @@ func TestGeoIndexLoggingIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := client.Database("geo_log_test_" + uuid.NewString())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	for _, scenario := range []string{"loaded", "malformed", "unreachable"} {
 		t.Run(scenario, func(t *testing.T) {
 			output, _, exporter := geoLogging(t)
@@ -47,12 +55,18 @@ func TestGeoIndexLoggingIntegration(t *testing.T) {
 					t.Fatal(err)
 				}
 				address := closed.Addr().String()
-				closed.Close()
+				if err := closed.Close(); err != nil {
+					t.Fatal(err)
+				}
 				broken, err := mongo.Connect(ctx, options.Client().ApplyURI("mongodb://"+address).SetServerSelectionTimeout(100*time.Millisecond))
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer broken.Disconnect(context.Background())
+				defer func() {
+					if err := broken.Disconnect(context.Background()); err != nil {
+						t.Error(err)
+					}
+				}()
 				collection = broken.Database(db.Name()).Collection(scenario)
 			}
 			index, err := loadGeoIndex(ctx, collection)

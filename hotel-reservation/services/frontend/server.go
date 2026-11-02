@@ -340,7 +340,9 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
 
 func writeJSON(w http.ResponseWriter, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(data)
+	if err := json.NewEncoder(w).Encode(data); err != nil {
+		log.Error().Str("event", "http.response.encode.failed").Str("error.type", observability.ErrorType(err)).Msg("Could not write JSON response")
+	}
 }
 
 func (s *Server) reviewHandler(w http.ResponseWriter, r *http.Request) {

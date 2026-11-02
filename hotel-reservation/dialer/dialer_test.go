@@ -99,7 +99,12 @@ func TestKeepaliveDoesNotPingEveryTenSeconds(t *testing.T) {
 			server := grpc.NewServer(grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{PermitWithoutStream: true}))
 			health.RegisterHealthServer(server, service)
 			served := make(chan struct{})
-			go func() { defer close(served); server.Serve(observed) }()
+			go func() {
+				defer close(served)
+				if err := server.Serve(observed); err != nil && err != grpc.ErrServerStopped {
+					t.Errorf("serve gRPC: %v", err)
+				}
+			}()
 			defer func() { server.Stop(); <-served }()
 			// Disable bandwidth-estimation probes so every observed non-ACK PING
 			// comes from keepalive. This leaves the production keepalive options intact.
@@ -109,7 +114,11 @@ func TestKeepaliveDoesNotPingEveryTenSeconds(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close()
+			defer func() {
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
 			client := health.NewHealthClient(conn)
 			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 			defer cancel()

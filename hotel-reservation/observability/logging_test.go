@@ -43,7 +43,7 @@ func (b *logBuffer) Write(p []byte) (int, error) {
 func (b *logBuffer) snapshot() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.Buffer.String()
+	return b.String()
 }
 
 func captureLogs(t *testing.T) *logBuffer {
@@ -110,7 +110,11 @@ func TestLoggerUsesCurrentSpanEvenWhenUnsampled(t *testing.T) {
 	output := new(bytes.Buffer)
 	base := NewLogger(output, resource.NewSchemaless(attribute.String("service.name", "scoped")))
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample()))
-	defer provider.Shutdown(context.Background())
+	defer func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	ctx, parent := provider.Tracer(Scope).Start(base.WithContext(context.Background()), "request")
 	defer parent.End()
 	childCtx, child := provider.Tracer(Scope).Start(ctx, "dependency")
@@ -134,7 +138,11 @@ func TestHTTPCompletionLogs(t *testing.T) {
 	output := captureLogs(t)
 	exporter := tracetest.NewInMemoryExporter()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-	defer provider.Shutdown(context.Background())
+	defer func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	for _, tc := range []struct {
 		code                      int
 		level, outcome, errorType string
@@ -150,7 +158,9 @@ func TestHTTPCompletionLogs(t *testing.T) {
 					t.Error("middleware changed application input")
 				}
 				w.WriteHeader(tc.code)
-				w.Write([]byte("response-secret"))
+				if _, err := w.Write([]byte("response-secret")); err != nil {
+					t.Error(err)
+				}
 			}))
 			req := httptest.NewRequest("POST", "http://example.test/hotels/path-secret?password=query-secret", strings.NewReader("body-secret"))
 			req.Header.Set("Authorization", "Bearer header-secret")
@@ -240,7 +250,11 @@ func TestGRPCUnaryAndStreamCompletionLogs(t *testing.T) {
 	output := captureLogs(t)
 	exporter := tracetest.NewInMemoryExporter()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-	defer provider.Shutdown(context.Background())
+	defer func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -248,14 +262,23 @@ func TestGRPCUnaryAndStreamCompletionLogs(t *testing.T) {
 	server := grpc.NewServer(GRPCServerOption(provider))
 	health.RegisterHealthServer(server, loggingHealthServer{})
 	stopped := make(chan struct{})
-	go func() { defer close(stopped); server.Serve(listener) }()
-	defer func() { server.Stop(); <-stopped; listener.Close() }()
+	go func() {
+		defer close(stopped)
+		if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+			t.Errorf("serve gRPC: %v", err)
+		}
+	}()
+	defer func() { server.Stop(); <-stopped }()
 	conn, err := grpc.NewClient(listener.Addr().String(),
 		grpc.WithTransportCredentials(insecure.NewCredentials()), GRPCClientOption(provider))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	ctx = metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "metadata-secret"))

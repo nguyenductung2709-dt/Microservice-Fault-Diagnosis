@@ -89,16 +89,17 @@ func initializeDatabase(ctx context.Context, url string) (*mongo.Client, func(),
 
 		rate := 109.00
 		rateInc := 123.17
-		if i%5 == 1 {
+		switch i % 5 {
+		case 1:
 			rate = 120.00
 			rateInc = 140.00
-		} else if i%5 == 2 {
+		case 2:
 			rate = 124.00
 			rateInc = 144.00
-		} else if i%5 == 3 {
+		case 3:
 			rate = 132.00
 			rateInc = 158.00
-		} else if i%5 == 4 {
+		case 4:
 			rate = 232.00
 			rateInc = 258.00
 		}

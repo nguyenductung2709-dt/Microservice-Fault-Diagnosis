@@ -31,11 +31,19 @@ func TestRatesExcludeUnrequestedHotelsIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	cache := memcache.New(cacheAddr)
 	s := &Server{MongoClient: client, MemcClient: cache}
 	id := "rate-test-" + uuid.NewString()
-	defer cache.Delete(id)
+	defer func() {
+		if err := cache.Delete(id); err != nil && err != memcache.ErrCacheMiss {
+			t.Error(err)
+		}
+	}()
 	// An unknown hotel must yield no plans, even though the real inventory is populated.
 	result, err := s.GetRates(ctx, &pb.Request{HotelIds: []string{id}, InDate: "2030-06-01", OutDate: "2030-06-02"})
 	if err != nil || len(result.GetRatePlans()) != 0 {
@@ -73,15 +81,27 @@ func TestRateLoggingDependenciesIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := client.Database("rate_log_test_" + uuid.NewString())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	for _, scenario := range []string{"cold_and_warm", "empty", "cache_connection_refused", "mongo_unreachable", "malformed_document", "corrupted_cache"} {
 		t.Run(scenario, func(t *testing.T) {
 			output, provider, exporter := rateLogging(t)
 			id := "private-test-" + uuid.NewString()
 			cache := memcache.New(cacheAddr)
-			defer cache.Delete(id)
+			defer func() {
+				if err := cache.Delete(id); err != nil && err != memcache.ErrCacheMiss {
+					t.Error(err)
+				}
+			}()
 			collection := db.Collection(scenario)
 			if scenario != "empty" {
 				var room any = bson.M{"totalRate": 150}
@@ -108,7 +128,9 @@ func TestRateLoggingDependenciesIntegration(t *testing.T) {
 					t.Fatal(err)
 				}
 				address := closed.Addr().String()
-				closed.Close()
+				if err := closed.Close(); err != nil {
+					t.Fatal(err)
+				}
 				if scenario == "cache_connection_refused" {
 					s.cache = memcache.New(address)
 				} else {
@@ -116,7 +138,11 @@ func TestRateLoggingDependenciesIntegration(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					defer broken.Disconnect(context.Background())
+					defer func() {
+						if err := broken.Disconnect(context.Background()); err != nil {
+							t.Error(err)
+						}
+					}()
 					s.store = mongoRateStore{broken.Database(db.Name()).Collection(scenario)}
 					wantCode, wantPlans = codes.DeadlineExceeded, 0
 				}

@@ -2,6 +2,7 @@ package rate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -73,7 +74,12 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("listen for rate RPCs: %w", err)
 	}
 
-	defer lis.Close()
+	defer func() {
+		if err := lis.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			logger := observability.Logger(ctx)
+			logger.Error().Err(err).Msg("Could not close rate listener")
+		}
+	}()
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
 		return fmt.Errorf("failed register: %v", err)
@@ -87,7 +93,10 @@ func (s *Server) Run(ctx context.Context) error {
 
 // Shutdown cleans up any processes
 func (s *Server) Shutdown() {
-	s.Registry.Deregister(s.uuid)
+	if err := s.Registry.Deregister(s.uuid); err != nil {
+		logger := observability.Logger(context.Background())
+		logger.Error().Err(err).Str("dependency.name", "consul").Msg("Could not deregister rate service")
+	}
 }
 
 // GetRates gets rates for hotels for specific date range.

@@ -43,7 +43,7 @@ func (b *recommendationLogBuffer) Write(p []byte) (int, error) {
 func (b *recommendationLogBuffer) snapshot() string {
 	b.Lock()
 	defer b.Unlock()
-	return b.Buffer.String()
+	return b.String()
 }
 
 func recommendationLogging(t *testing.T) (*recommendationLogBuffer, *sdktrace.TracerProvider, *tracetest.InMemoryExporter) {
@@ -55,7 +55,9 @@ func recommendationLogging(t *testing.T) (*recommendationLogBuffer, *sdktrace.Tr
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
-		provider.Shutdown(context.Background())
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
 		log.Logger = previous
 		otel.SetTracerProvider(previousProvider)
 	})
@@ -140,13 +142,22 @@ func TestRecommendationLoggingOverGRPC(t *testing.T) {
 			server := grpc.NewServer(observability.GRPCServerOption(provider))
 			pb.RegisterRecommendationServer(server, s)
 			stopped := make(chan struct{})
-			go func() { defer close(stopped); server.Serve(listener) }()
-			t.Cleanup(func() { server.Stop(); <-stopped; listener.Close() })
+			go func() {
+				defer close(stopped)
+				if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+					t.Errorf("serve gRPC: %v", err)
+				}
+			}()
+			t.Cleanup(func() { server.Stop(); <-stopped })
 			conn, err := dialer.Dial(listener.Addr().String(), dialer.WithTracerProvider(provider))
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { conn.Close() })
+			t.Cleanup(func() {
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			result, err := pb.NewRecommendationClient(conn).GetRecommendations(ctx, request)
@@ -208,11 +219,12 @@ func TestRecommendationNilAndCanceledRequests(t *testing.T) {
 			output, provider, _ := recommendationLogging(t)
 			ctx, span := provider.Tracer("test").Start(context.Background(), "request")
 			defer span.End()
-			if tc.name == "canceled" {
+			switch tc.name {
+			case "canceled":
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
-			} else if tc.name == "expired" {
+			case "expired":
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
 				defer cancel()
@@ -235,7 +247,11 @@ func TestRecommendationLoadFailureLogging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	result, err := loadRecommendations(context.Background(), client.Database("private-db").Collection("private-hotels"))
 	if err == nil || result != nil {
 		t.Fatal("failed load must not publish partial recommendations")

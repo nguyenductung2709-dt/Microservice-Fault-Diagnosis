@@ -41,7 +41,7 @@ func (b *frontendLogBuffer) Write(p []byte) (int, error) {
 func (b *frontendLogBuffer) snapshot() string {
 	b.Lock()
 	defer b.Unlock()
-	return b.Buffer.String()
+	return b.String()
 }
 
 type loggingUserServer struct {
@@ -78,7 +78,11 @@ func TestFrontendDependencyLogging(t *testing.T) {
 			t.Cleanup(func() { log.Logger = previous })
 			exporter := tracetest.NewInMemoryExporter()
 			provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-			t.Cleanup(func() { provider.Shutdown(context.Background()) })
+			t.Cleanup(func() {
+				if err := provider.Shutdown(context.Background()); err != nil {
+					t.Error(err)
+				}
+			})
 
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
@@ -87,13 +91,22 @@ func TestFrontendDependencyLogging(t *testing.T) {
 			server := grpc.NewServer()
 			user.RegisterUserServer(server, loggingUserServer{code: tc.code})
 			stopped := make(chan struct{})
-			go func() { defer close(stopped); server.Serve(listener) }()
-			t.Cleanup(func() { server.Stop(); <-stopped; listener.Close() })
+			go func() {
+				defer close(stopped)
+				if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+					t.Errorf("serve gRPC: %v", err)
+				}
+			}()
+			t.Cleanup(func() { server.Stop(); <-stopped })
 			conn, err := dialer.Dial(listener.Addr().String(), dialer.WithTracerProvider(provider), withDependencyLogging("srv-user"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { conn.Close() })
+			t.Cleanup(func() {
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			s := &Server{userClient: user.NewUserClient(conn)}
 			params := url.Values{"username": {"private-username"}, "password": {"private-password"}, "customerName": {"private-guest"}}
 			r := formRequest("/user?token=private-token", params)

@@ -42,7 +42,7 @@ func (s mongoReviewStore) reviews(ctx context.Context, hotelID string) ([]*pb.Re
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
+	// Cursor.All closes the cursor, including on failure.
 	var rows []ReviewHelper
 	if err := cursor.All(ctx, &rows); err != nil {
 		return nil, err

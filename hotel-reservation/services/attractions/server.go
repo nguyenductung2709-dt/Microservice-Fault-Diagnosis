@@ -98,7 +98,12 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to listen: %v", err)
 	}
 
-	defer lis.Close()
+	defer func() {
+		if err := lis.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			logger := observability.Logger(ctx)
+			logger.Error().Err(err).Msg("Could not close attractions listener")
+		}
+	}()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
@@ -113,7 +118,10 @@ func (s *Server) Run(ctx context.Context) error {
 
 // Shutdown cleans up any processes
 func (s *Server) Shutdown() {
-	s.Registry.Deregister(s.uuid)
+	if err := s.Registry.Deregister(s.uuid); err != nil {
+		logger := observability.Logger(context.Background())
+		logger.Error().Err(err).Str("dependency.name", "consul").Msg("Could not deregister attractions service")
+	}
 }
 
 // NearbyRest returns restaurants close to the hotel.

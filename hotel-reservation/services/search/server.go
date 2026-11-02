@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -77,7 +78,12 @@ func (s *Server) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listen for search RPCs: %w", err)
 	}
-	defer lis.Close()
+	defer func() {
+		if err := lis.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			logger := observability.Logger(ctx)
+			logger.Error().Err(err).Msg("Could not close search listener")
+		}
+	}()
 
 	err = s.Registry.Register(name, s.uuid, s.IpAddr, s.Port)
 	if err != nil {
@@ -92,7 +98,10 @@ func (s *Server) Run(ctx context.Context) error {
 
 // Shutdown cleans up any processes
 func (s *Server) Shutdown() {
-	s.Registry.Deregister(s.uuid)
+	if err := s.Registry.Deregister(s.uuid); err != nil {
+		logger := observability.Logger(context.Background())
+		logger.Error().Err(err).Str("dependency.name", "consul").Msg("Could not deregister search service")
+	}
 }
 
 func (s *Server) initGeoClient(name string) error {

@@ -76,7 +76,11 @@ func TestSamplingValidationAndParentDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSampler(sampler))
-	defer provider.Shutdown(context.Background())
+	defer func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	id, _ := trace.TraceIDFromHex("0123456789abcdef0123456789abcdef")
 	parentID, _ := trace.SpanIDFromHex("0123456789abcdef")
 	for _, sampled := range []bool{true, false} {
@@ -96,7 +100,11 @@ func TestSamplingValidationAndParentDecisions(t *testing.T) {
 func TestHTTPPreservesRequestButRedactsTelemetry(t *testing.T) {
 	exporter := tracetest.NewInMemoryExporter()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-	defer provider.Shutdown(context.Background())
+	defer func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	handler := HTTPHandler(provider, "/user", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("password") != "query-secret" {
 			t.Error("handler lost original query")
@@ -146,8 +154,16 @@ func TestHTTPToGRPCPropagationAndErrorClassification(t *testing.T) {
 	exporter := tracetest.NewInMemoryExporter()
 	frontend := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter), sdktrace.WithResource(resource.NewSchemaless(attribute.String("service.name", "frontend"))))
 	backend := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter), sdktrace.WithResource(resource.NewSchemaless(attribute.String("service.name", "rate"))))
-	defer frontend.Shutdown(context.Background())
-	defer backend.Shutdown(context.Background())
+	defer func() {
+		if err := frontend.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
+	defer func() {
+		if err := backend.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +178,11 @@ func TestHTTPToGRPCPropagationAndErrorClassification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close()
+	defer func() {
+		if err := connection.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	handler := HTTPHandler(frontend, "/hotels", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, err := health.NewHealthClient(connection).Check(r.Context(), &health.HealthCheckRequest{})
 		if status.Code(err) != codes.DeadlineExceeded {
@@ -221,7 +241,11 @@ func TestErrorVocabularyAndExpectedMisses(t *testing.T) {
 	}
 	exporter := tracetest.NewInMemoryExporter()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
-	defer provider.Shutdown(context.Background())
+	defer func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	_, span := provider.Tracer(Scope).Start(context.Background(), "cache read")
 	RecordError(span, memcache.ErrCacheMiss)
 	span.End()
@@ -297,7 +321,12 @@ func (blockedExporter) Shutdown(context.Context) error { return nil }
 func TestCollectorFailureDoesNotBlockApplication(t *testing.T) {
 	exporter := blockedExporter{entered: make(chan struct{}, 1), release: make(chan struct{})}
 	provider := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter, sdktrace.WithMaxExportBatchSize(1)))
-	defer func() { close(exporter.release); provider.Shutdown(context.Background()) }()
+	defer func() {
+		close(exporter.release)
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	handler := HTTPHandler(provider, "/healthy", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://example.test/healthy", nil))
 	select {

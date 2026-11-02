@@ -24,9 +24,17 @@ func TestRecommendationDataLoggingIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	db := client.Database("recommendation_log_test_" + uuid.NewString())
-	defer db.Drop(context.Background())
+	defer func() {
+		if err := db.Drop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	for _, scenario := range []string{"loaded", "empty", "malformed"} {
 		t.Run(scenario, func(t *testing.T) {
 			output, _, exporter := recommendationLogging(t)

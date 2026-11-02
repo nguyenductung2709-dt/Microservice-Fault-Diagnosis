@@ -36,7 +36,7 @@ func (b *reviewLogBuffer) Write(p []byte) (int, error) {
 	defer b.Unlock()
 	return b.Buffer.Write(p)
 }
-func (b *reviewLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.Buffer.String() }
+func (b *reviewLogBuffer) snapshot() string { b.Lock(); defer b.Unlock(); return b.String() }
 
 func reviewLogging(t *testing.T) (*reviewLogBuffer, *sdktrace.TracerProvider, *tracetest.InMemoryExporter) {
 	t.Helper()
@@ -47,7 +47,9 @@ func reviewLogging(t *testing.T) (*reviewLogBuffer, *sdktrace.TracerProvider, *t
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
-		provider.Shutdown(context.Background())
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
 		log.Logger = previous
 		otel.SetTracerProvider(previousProvider)
 	})
@@ -148,9 +150,10 @@ func TestReviewLoggingOverGRPC(t *testing.T) {
 			case "corrupt", "null", "null_entry":
 				cache.getErr = nil
 				cache.raw = []byte("private-invalid-json")
-				if scenario == "null" {
+				switch scenario {
+				case "null":
 					cache.raw = []byte("null")
-				} else if scenario == "null_entry" {
+				case "null_entry":
 					cache.raw = []byte("[null]")
 				}
 				cacheStatus, fallback = "invalid", true
@@ -160,9 +163,10 @@ func TestReviewLoggingOverGRPC(t *testing.T) {
 				dependency, errorType, dependencyLevel = "memcached-review", "unavailable", "warn"
 			case "database_unavailable", "database_timeout", "database_canceled":
 				wantCode, errorType, dependencyLevel = codes.Unavailable, "unavailable", "error"
-				if scenario == "database_timeout" {
+				switch scenario {
+				case "database_timeout":
 					wantCode, errorType = codes.DeadlineExceeded, "timeout"
-				} else if scenario == "database_canceled" {
+				case "database_canceled":
 					wantCode, errorType, dependencyLevel = codes.Canceled, "canceled", "info"
 				}
 				store.err = status.Error(wantCode, "private-database-error")
@@ -186,13 +190,22 @@ func TestReviewLoggingOverGRPC(t *testing.T) {
 			server := grpc.NewServer(observability.GRPCServerOption(provider))
 			pb.RegisterReviewServer(server, s)
 			stopped := make(chan struct{})
-			go func() { defer close(stopped); server.Serve(listener) }()
-			t.Cleanup(func() { server.Stop(); <-stopped; listener.Close() })
+			go func() {
+				defer close(stopped)
+				if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+					t.Errorf("serve gRPC: %v", err)
+				}
+			}()
+			t.Cleanup(func() { server.Stop(); <-stopped })
 			conn, err := dialer.Dial(listener.Addr().String(), dialer.WithTracerProvider(provider))
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { conn.Close() })
+			t.Cleanup(func() {
+				if err := conn.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			result, err := pb.NewReviewClient(conn).GetReviews(ctx, request)

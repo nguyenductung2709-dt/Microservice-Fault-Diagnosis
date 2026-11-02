@@ -53,7 +53,13 @@ func reservationLogContext(t *testing.T) (context.Context, *bytes.Buffer, *trace
 	previous := otel.GetTracerProvider()
 	otel.SetTracerProvider(provider)
 	ctx, span := provider.Tracer(observability.Scope).Start(logger.WithContext(context.Background()), "reservation RPC", trace.WithSpanKind(trace.SpanKindServer))
-	t.Cleanup(func() { span.End(); provider.Shutdown(context.Background()); otel.SetTracerProvider(previous) })
+	t.Cleanup(func() {
+		span.End()
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+		otel.SetTracerProvider(previous)
+	})
 	return ctx, output, exporter
 }
 

@@ -61,9 +61,10 @@ func initializeDatabase(ctx context.Context, url string) (client *mongo.Client, 
 		hotelID := strconv.Itoa(i)
 
 		roomNumber := 200
-		if i%3 == 1 {
+		switch i % 3 {
+		case 1:
 			roomNumber = 300
-		} else if i%3 == 2 {
+		case 2:
 			roomNumber = 250
 		}
 

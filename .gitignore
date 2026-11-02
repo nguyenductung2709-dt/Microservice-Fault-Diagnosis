@@ -31,6 +31,9 @@ go.work.sum
 # Runtime logs
 *.log
 
+# Generated RCA cases: telemetry, private fault labels, and recovery journals
+/hotel-reservation/experiments/artifacts/
+
 # Python caches and virtual environments
 __pycache__/
 *.py[cod]

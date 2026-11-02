@@ -43,7 +43,7 @@ func (b *attractionsLogBuffer) Write(p []byte) (int, error) {
 func (b *attractionsLogBuffer) snapshot() string {
 	b.Lock()
 	defer b.Unlock()
-	return b.Buffer.String()
+	return b.String()
 }
 
 func attractionsLogging(t *testing.T) (*attractionsLogBuffer, *sdktrace.TracerProvider, *tracetest.InMemoryExporter) {
@@ -55,7 +55,9 @@ func attractionsLogging(t *testing.T) (*attractionsLogBuffer, *sdktrace.TracerPr
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 	otel.SetTracerProvider(provider)
 	t.Cleanup(func() {
-		provider.Shutdown(context.Background())
+		if err := provider.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
 		log.Logger = previous
 		otel.SetTracerProvider(previousProvider)
 	})
@@ -143,9 +145,10 @@ func TestAttractionsLoggingOverGRPC(t *testing.T) {
 				}
 				if code != codes.OK {
 					returned, hotelFound, level, outcome = 0, false, "error", "error"
-					if code == codes.InvalidArgument {
+					switch code {
+					case codes.InvalidArgument:
 						level, outcome = "warn", "rejected"
-					} else if code == codes.Canceled {
+					case codes.Canceled:
 						level, outcome = "info", "canceled"
 					}
 				}
@@ -157,13 +160,22 @@ func TestAttractionsLoggingOverGRPC(t *testing.T) {
 				server := grpc.NewServer(observability.GRPCServerOption(provider))
 				pb.RegisterAttractionsServer(server, s)
 				stopped := make(chan struct{})
-				go func() { defer close(stopped); server.Serve(listener) }()
-				t.Cleanup(func() { server.Stop(); <-stopped; listener.Close() })
+				go func() {
+					defer close(stopped)
+					if err := server.Serve(listener); err != nil && err != grpc.ErrServerStopped {
+						t.Errorf("serve gRPC: %v", err)
+					}
+				}()
+				t.Cleanup(func() { server.Stop(); <-stopped })
 				conn, err := dialer.Dial(listener.Addr().String(), dialer.WithTracerProvider(provider))
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() { conn.Close() })
+				t.Cleanup(func() {
+					if err := conn.Close(); err != nil {
+						t.Error(err)
+					}
+				})
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				defer cancel()
 				client := pb.NewAttractionsClient(conn)
@@ -277,7 +289,11 @@ func TestAttractionsIndexFailureLogging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	defer func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	index, err := loadAttractionIndex(context.Background(), client.Database("private-db").Collection("private-restaurants"), "restaurants")
 	if err == nil || index != nil {
 		t.Fatal("failed index load must not publish partial index")
