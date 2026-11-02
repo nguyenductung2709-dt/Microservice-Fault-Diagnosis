@@ -3,7 +3,6 @@
 bin
 wrk2
 README.md
-observability/README.md
 observability/validation
 .env
 .env.*
