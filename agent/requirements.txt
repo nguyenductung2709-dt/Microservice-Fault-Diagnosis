@@ -1,2 +1,0 @@
-# Optional dependency; the Ollama provider and offline tests use stdlib only.
-openai>=1.72.0,<3

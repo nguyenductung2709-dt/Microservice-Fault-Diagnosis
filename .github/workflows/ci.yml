@@ -95,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Test agent evidence handling and reports
+      - name: Test agent evidence access and tool loop
         working-directory: .
         run: python3 -B -m unittest discover -s agent -p 'test_*.py' -v
       - name: Test experiment cleanup and telemetry export
