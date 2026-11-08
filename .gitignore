@@ -32,7 +32,7 @@ go.work.sum
 *.log
 
 # Generated RCA cases: telemetry, private fault labels, and recovery journals
-/hotel-reservation/experiments/artifacts/
+/experiments/artifacts/
 
 # Python caches and virtual environments
 __pycache__/

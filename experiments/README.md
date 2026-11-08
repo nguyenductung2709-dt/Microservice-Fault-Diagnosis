@@ -6,8 +6,8 @@ traces for an RCA agent to investigate. It does not create bookings.
 
 ## Run
 
-Start the app using the [project guide](../README.md). You need Python 3.10+ on
-macOS/Linux and Docker Compose v2. From `hotel-reservation/`:
+Start the app using the [project guide](../hotel-reservation/README.md). You need Python 3.10+ on
+macOS/Linux and Docker Compose v2. From the repository root:
 
 ```sh
 python3 experiments/run.py run --scenario rate-service-stall
@@ -60,6 +60,16 @@ can still return HTTP 200, and the healthy case should allow “no supported inc
 Trace exports cover the runner's requests; logs may include background activity.
 Request results stay in memory for validation and prompt generation.
 
+## Run the agent
+
+See the [agent guide](../agent/README.md) for a one-case Ollama quickstart, saved cases,
+options, results, and troubleshooting. Investigating a saved bundle needs Python
+3.10+ and Ollama, without a running Docker stack or pip dependencies.
+
+The [agent internals](../agent/design.md) describe retrieval, context limits, and
+report checks. Agent output still requires comparison with the separate ground
+truth as described above.
+
 ## Recover an interrupted run
 
 Ctrl+C attempts cleanup. After a killed runner or failed cleanup, run:
@@ -71,3 +81,9 @@ python3 experiments/run.py recover experiments/artifacts/<run>
 This starts stopped targets, unpauses rate, or removes the CPU quota and worker.
 The CPU worker also expires automatically. Run one experiment per Compose
 project at a time; CPU experiments require an initially unlimited quota.
+
+## Offline tests
+
+```sh
+python3 -B -m unittest discover -s experiments -p 'test_*.py' -v
+```

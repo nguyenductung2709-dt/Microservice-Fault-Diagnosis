@@ -25,7 +25,7 @@ from faults import Docker, Fault, SCENARIOS, write_json
 from telemetry import SERVICES, api, export
 
 
-ROOT = Path(__file__).resolve().parents[1]
+APP_ROOT = Path(__file__).resolve().parents[1] / "hotel-reservation"
 HOTELS = "/hotels?inDate=2015-04-09&outDate=2015-04-10&lat=37.7867&lon=-122.4112&number=1"
 
 
@@ -293,7 +293,7 @@ def main():
         for name, definition in SCENARIOS.items():
             print(f"{name:27} {definition['title']}")
         return 0
-    docker = Docker(ROOT, args.project)
+    docker = Docker(APP_ROOT, args.project)
     with project_lock(docker.project, recovering=args.command == "recover") as lock:
         if args.command == "recover":
             fault = Fault(docker, args.case / "control" / "recovery.json")
