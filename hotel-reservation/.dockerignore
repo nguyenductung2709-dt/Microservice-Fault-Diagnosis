@@ -1,8 +1,5 @@
 .git
-.bingo
 bin
-wrk2
-README.md
 observability/validation
 .env
 .env.*

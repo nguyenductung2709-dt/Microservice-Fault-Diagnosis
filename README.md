@@ -1,62 +1,74 @@
 # Hotel Reservation RCA
 
-A local agent that investigates exported metrics, logs, and traces from a hotel
-reservation app. It runs with Ollama and `qwen3:14b`.
+A local testbed for diagnosing microservice latency. Three cases share the same
+five-location search workload: healthy, profile-cache churn, and a slow database
+path. The question is whether requests slow down because they make **more database
+reads** or because **individual reads become slower**.
 
-## Repository layout
+## Start the testbed
 
-```text
-agent/              RCA investigation, model providers, reports, and agent tests
-experiments/        Workloads, fault injection, telemetry export, and runner tests
-  artifacts/        Local evidence bundles and diagnoses (ignored by Git)
-hotel-reservation/  Go services, browser UI, Docker Compose, and observability
-docs/               Project notes and presentation material
-```
-
-The Python tools run from the repository root. The experiment runner locates the
-Compose project in `hotel-reservation/` independently of the current directory.
-
-## Try the agent
-
-You need Python 3.10+ and Ollama running. The local agent needs no Python packages
-or API key. Docker is needed only to collect new experiments.
-
-From the repository root, use the saved cache-outage experiment on this machine:
+Requires Docker Compose and Python 3.10+. From this directory:
 
 ```sh
-# Skip this if the model is already downloaded.
-ollama pull qwen3:14b
-
-# Check the evidence without calling the model.
-python3 agent/agent.py experiments/artifacts/20261101T213737Z-091d94e894137fae39353c7b --dry-run
-
-# Run one investigation.
-python3 agent/agent.py experiments/artifacts/20261101T213737Z-091d94e894137fae39353c7b --provider ollama --model qwen3:14b --verbose
+docker compose --project-directory hotel-reservation build frontend
+docker compose --project-directory hotel-reservation up -d --no-build
+python3 -B experiments/run.py run --all --quick
 ```
 
-Open the Ollama app first, or run `ollama serve` in another terminal. The agent
-prints the path to `diagnosis.md` when it finishes. Results go into a new
-`diagnoses/<timestamp>/` directory within the experiment; previous results stay
-intact. Investigations can take several minutes.
+Omit `--quick` for 120-second phases. Use `--scenario profile-cache-churn` or
+`--scenario profile-db-latency` to collect one case; `--repeat 3` collects repeats.
+The shared setup uses a two-second profile-cache lifetime and a 20 ms response-chunk
+delay on the database connection. The latency fault temporarily raises that delay
+to 200 ms. These are local experiments; no bookings are created.
 
-`--verbose` shows prompts, model replies, tool requests, retrieved evidence, and
-validation feedback in the terminal after each call completes. Omit it for just
-turn counters. The full conversation is also saved in `transcript.json`.
+Runs go into `experiments/artifacts/`. Each contains compressed telemetry and an
+incident prompt in `agent_input/`, plus private ground truth, validation results,
+and a recovery journal in `control/`. A successful injection alone is insufficient:
+validation checks actual latency, the expected evidence pattern, availability,
+request success, and recovery. After an interrupted run:
 
-Saved experiments are local, ignored files. On a fresh checkout, collect a case
-using the [experiment guide](experiments/README.md) first.
+```sh
+python3 -B experiments/run.py recover experiments/artifacts/<run>
+```
 
-- [Agent guide](agent/README.md): other saved cases, options,
-  results, and troubleshooting.
-- [Application guide](hotel-reservation/README.md): Docker services and telemetry.
-- [Experiment guide](experiments/README.md): collect evidence,
-  compare against ground truth, and restore interrupted faults.
-- [Agent internals](agent/design.md): tools, context
-  limits, and evidence checks.
+App: http://localhost:5001 · Grafana: http://localhost:3000 (`admin` / `admin`)
+· Jaeger: http://localhost:16686 · Prometheus: http://localhost:9090
 
-To run the offline Python checks from the repository root:
+## Investigate saved evidence
+
+Requires a running Ollama server and a downloaded model. No Python packages or
+API key are needed.
+
+```sh
+ollama pull qwen3:14b
+python3 -B agent/agent.py experiments/artifacts/examples/cache-churn --dry-run
+python3 -B agent/agent.py experiments/artifacts/examples/cache-churn
+```
+
+Local examples also include `examples/healthy` and `examples/database-latency`.
+Generated artifacts are ignored by Git; collect cases first on a fresh checkout.
+
+The agent has three read-only tools: search original records, follow a trace,
+and summarize a chosen time window. It chooses the investigation order and
+writes a Markdown diagnosis. Results, the complete conversation, inspected
+indices, token usage, and input hashes are saved under `<case>/diagnoses/`.
+Use `--model`, `--max-turns`, `--context`, or `--verbose` as needed.
+
+Only prompt and telemetry files are loaded; the model cannot read control files
+or execute shell commands. Citation checks establish that referenced records were
+inspected, not that the causal explanation is correct. Agent accuracy still needs
+to be evaluated against the private ground truth.
+
+## Code and checks
+
+- `hotel-reservation/`: Go application, observability, and Docker configuration.
+- `experiments/`: workload, reversible faults, validation, and compressed export.
+- `agent/`: Ollama loop, evidence access, and window summaries.
 
 ```sh
 python3 -B -m unittest discover -s agent -p 'test_*.py'
 python3 -B -m unittest discover -s experiments -p 'test_*.py'
 ```
+
+Go dependencies are vendored for reproducible builds. Application code is based
+on DeathStarBench; see [LICENSE](hotel-reservation/LICENSE).
