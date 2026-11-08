@@ -4,7 +4,14 @@ A Go microservice app for developing a root cause analysis agent. It includes
 hotel search, bookings, reviews, and nearby places, plus telemetry and repeatable
 failure experiments.
 
-## Start here
+## Try the local agent
+
+To investigate saved evidence with Ollama and Qwen 3 14B, follow the
+[agent guide](../agent/README.md). This needs Python 3.10+ and Ollama; Docker
+is needed only to collect new experiments. The [repository quickstart](../README.md)
+includes a command for an existing case on this machine.
+
+## Start the application
 
 You need Docker with Compose v2. From the repository root:
 
@@ -58,14 +65,14 @@ and [observability code](observability/) for instrumentation details.
 
 ## Run an experiment
 
-With the stack running, from this directory:
+With the stack running, from the repository root:
 
 ```sh
 python3 experiments/run.py run --scenario rate-service-stall
 ```
 
 The runner applies a known fault, restores the system, and saves evidence for
-agent evaluation. See the [experiment guide](experiments/README.md) for the five
+agent evaluation. See the [experiment guide](../experiments/README.md) for the five
 scenarios, output files, and evaluation steps. Requires Python 3.10+.
 
 ## Develop
@@ -74,11 +81,11 @@ Local Go development uses Go 1.25.1; dependencies are vendored.
 
 ```sh
 go test -race -mod=vendor ./...
-python3 -m unittest discover -s experiments -p 'test_*.py' -v
 make proto  # Regenerate protobuf code with the pinned tools in .bingo/
 ```
 
-CI also runs database-backed integration tests and lint checks. Service code is
+The [repository guide](../README.md) lists the separate agent and experiment
+checks. CI also runs database-backed integration tests and lint checks. Service code is
 in `services/`, startup and sample data in `cmd/`, and shared telemetry in
 `observability/`. Reservation locking supports the single-replica Compose setup;
 scaling it requires database-level coordination.
