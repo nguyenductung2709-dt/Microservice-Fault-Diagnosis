@@ -17,6 +17,14 @@ import (
 
 func run(ctx context.Context, telemetry *observability.Runtime) error {
 	tune.Init()
+	var cacheTTL int64
+	if value := os.Getenv("PROFILE_CACHE_TTL_SECONDS"); value != "" {
+		var err error
+		cacheTTL, err = strconv.ParseInt(value, 10, 32)
+		if err != nil || cacheTTL < 0 || cacheTTL > 2592000 {
+			return fmt.Errorf("PROFILE_CACHE_TTL_SECONDS must be an integer between 0 and 2592000")
+		}
+	}
 
 	log.Info().Str("event", "configuration.loading").Msg("Loading profile configuration")
 	byteValue, err := os.ReadFile("config.json")
@@ -29,7 +37,11 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 		return fmt.Errorf("decode profile configuration: %w", err)
 	}
 
-	mongoClient, mongoClose, err := initializeDatabase(ctx, result["ProfileMongoAddress"])
+	mongoAddress := result["ProfileMongoAddress"]
+	if value := os.Getenv("PROFILE_MONGO_ADDRESS"); value != "" {
+		mongoAddress = value
+	}
+	mongoClient, mongoClose, err := initializeDatabase(ctx, mongoAddress)
 	if err != nil {
 		return err
 	}
@@ -53,12 +65,13 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	log.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "consul").Msg("Service discovery client initialized")
 
 	srv := &profile.Server{
-		TracerProvider: telemetry.TracerProvider,
-		Registry:       registry,
-		Port:           servPort,
-		IpAddr:         servIP,
-		MongoClient:    mongoClient,
-		MemcClient:     memcClient,
+		TracerProvider:  telemetry.TracerProvider,
+		Registry:        registry,
+		Port:            servPort,
+		IpAddr:          servIP,
+		MongoClient:     mongoClient,
+		MemcClient:      memcClient,
+		CacheTTLSeconds: int32(cacheTTL),
 	}
 
 	return srv.Run(ctx)

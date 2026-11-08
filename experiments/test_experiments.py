@@ -9,8 +9,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from agent_input import investigation_prompt, prepare_agent_input
-from faults import Fault, SCENARIOS
-from run import Workload, run_case
+from faults import Fault, INSTALL_DELAY_POLICY, REMOVE_DELAY_POLICY, SCENARIOS
+from run import DIAGNOSTIC_HOTELS, Workload, run_case
 from telemetry import SERVICES, collect_logs
 
 
@@ -18,12 +18,11 @@ class FakeDocker:
     project = "test"
     base = ["compose"]
 
-    def __init__(self, fail=None, quota=0):
+    def __init__(self, fail=None):
         self.fail = fail
         self.calls = []
-        self.details = {"State": {"Running": True, "Paused": False},
-                        "HostConfig": {"NanoCpus": 0, "CpuQuota": quota, "CpuPeriod": 0},
-                        "NetworkSettings": {"Networks": {"test": {"IPAddress": "127.0.0.2"}}}}
+        self.policy = None
+        self.details = {"State": {"Running": True, "Paused": False}}
 
     def container(self, _service):
         return "owned-container"
@@ -33,96 +32,96 @@ class FakeDocker:
 
     def run(self, *args):
         self.calls.append(args)
-        if args[0] == "pause":
-            self.details["State"]["Paused"] = True
-        elif args[0] == "unpause":
-            self.details["State"]["Paused"] = False
-        elif args[0] == "stop":
-            self.details["State"]["Running"] = False
-        elif args[0] == "start":
-            self.details["State"]["Running"] = True
-        elif args[0] == "update":
-            self.details["HostConfig"]["CpuQuota"] = int(args[2])
+        if INSTALL_DELAY_POLICY in args:
+            self.policy = json.loads(args[-1])
+        if REMOVE_DELAY_POLICY in args and self.policy is not None:
+            if self.policy["token"] != args[-1]:
+                raise RuntimeError("Refusing to remove another experiment delay policy")
+            self.policy = None
         if self.fail and self.fail(args):
             raise RuntimeError("injected command failure")
-        return "max 100000" if args[-1] == "/sys/fs/cgroup/cpu.max" else ""
+        if any("os.path.lexists" in str(arg) for arg in args):
+            return str(self.policy is not None)
+        return ""
 
 
 class RecoveryTests(unittest.TestCase):
-    def test_partial_pause_and_stop_are_recoverable_from_disk(self):
-        for scenario, operation in [("rate-service-stall", "pause"), ("profile-cache-outage", "stop")]:
-            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
-                docker = FakeDocker(fail=lambda args: args[0] == operation)
-                path = Path(directory) / "recovery.json"
-                fault = Fault(docker, path)
-                fault.prepare(scenario, "token", 20)
-                with self.assertRaises(RuntimeError):
-                    fault.apply()
-                self.assertTrue(json.loads(path.read_text())["application_started"])
-                docker.fail = None
-                resumed = Fault(docker, path)
-                resumed.restore()
-                self.assertTrue(docker.details["State"]["Running"])
-                self.assertFalse(docker.details["State"]["Paused"])
-                count = len(docker.calls)
-                resumed.restore()
-                self.assertEqual(count, len(docker.calls), "cleanup must be idempotent")
-                self.assertTrue(json.loads(path.read_text())["cleanup_complete"])
+    def test_database_delay_partial_application_is_recovered_from_journal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            docker = FakeDocker(fail=lambda args: INSTALL_DELAY_POLICY in args)
+            fault = Fault(docker, Path(directory) / "recovery.json")
+            fault.prepare("profile-db-latency", "token", 20)
+            with self.assertRaises(RuntimeError):
+                fault.apply()
+            self.assertEqual(docker.policy["delay_ms"], 200)
+            docker.fail = None
+            restored = Fault(docker, fault.journal)
+            restored.restore()
+            self.assertIsNone(docker.policy)
+            self.assertTrue(restored.state["cleanup_complete"])
+            count = len(docker.calls)
+            restored.restore()
+            self.assertEqual(len(docker.calls), count)
 
-    def test_cpu_quota_is_removed_when_helper_launch_fails(self):
+    def test_database_delay_refuses_existing_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            docker = FakeDocker()
+            docker.policy = {"token": "other"}
+            fault = Fault(docker, Path(directory) / "recovery.json")
+            with self.assertRaisesRegex(RuntimeError, "already exists"):
+                fault.prepare("profile-db-latency", "token", 20)
+            self.assertEqual(docker.policy, {"token": "other"})
+
+    def test_database_delay_recovery_preserves_another_owner_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            docker = FakeDocker()
+            fault = Fault(docker, Path(directory) / "recovery.json")
+            fault.prepare("profile-db-latency", "token", 20)
+            fault.apply()
+            docker.policy["token"] = "other"
+            with self.assertRaisesRegex(RuntimeError, "another experiment"):
+                fault.restore()
+            self.assertFalse(fault.state["cleanup_complete"])
+            self.assertEqual(docker.policy["token"], "other")
+
+    def test_cache_worker_partial_launch_is_recoverable(self):
         with tempfile.TemporaryDirectory() as directory:
             docker = FakeDocker(fail=lambda args: "--detach" in args)
             fault = Fault(docker, Path(directory) / "recovery.json")
-            fault.prepare("frontend-cpu-contention", "token", 20)
+            fault.prepare("profile-cache-churn", "token", 20)
             with self.assertRaises(RuntimeError):
                 fault.apply()
-            self.assertEqual(docker.details["HostConfig"]["CpuQuota"], 25000)
             docker.fail = None
-            fault.restore()
-            self.assertEqual(docker.details["HostConfig"]["CpuQuota"], -1)
-
-    def test_existing_cpu_limits_are_preserved(self):
-        with tempfile.TemporaryDirectory() as directory:
-            docker = FakeDocker(quota=50000)
-            fault = Fault(docker, Path(directory) / "recovery.json")
-            with self.assertRaisesRegex(RuntimeError, "initially unlimited"):
-                fault.prepare("frontend-cpu-contention", "token", 20)
-            self.assertEqual(docker.details["HostConfig"]["CpuQuota"], 50000)
-            self.assertEqual(docker.calls, [])
-
-    def test_interrupted_case_unpauses_target_before_returning(self):
-        class FakeWorkload:
-            def __init__(self, *_args):
-                self.phase = "warmup"
-                self.records = [{"phase": phase, "status": 200, "valid_response": True,
-                                 "duration_ms": 1, "error_type": ""} for phase in ("warmup", "baseline")]
-            def start(self):
-                pass
-            def stop(self):
-                pass
-
-        original = Fault.apply
-
-        def interrupt_after_pause(fault):
-            original(fault)
-            raise KeyboardInterrupt
-
-        with tempfile.TemporaryDirectory() as directory:
-            docker = FakeDocker()
-            args = SimpleNamespace(output=Path(directory), rps=2, request_timeout=3,
-                                   phase_seconds=0, warmup_seconds=0, settle_seconds=0)
-            with patch("run.preflight", return_value={}), patch("run.Workload", FakeWorkload), \
-                 patch.object(Fault, "apply", interrupt_after_pause), \
-                 patch("run.export", return_value=([], [], [], [])), \
-                 contextlib.redirect_stdout(io.StringIO()):
-                with self.assertRaises(KeyboardInterrupt):
-                    run_case(docker, {"frontend": "http://example.test"}, "rate-service-stall", args, io.StringIO())
-            self.assertFalse(docker.details["State"]["Paused"])
-            journal = next(Path(directory).glob("*/control/recovery.json"))
-            self.assertTrue(json.loads(journal.read_text())["cleanup_complete"])
+            restored = Fault(docker, fault.journal)
+            restored.restore()
+            self.assertTrue(restored.state["cleanup_complete"])
+            self.assertTrue(any("/proc/%s/cmdline" in str(call) for call in docker.calls))
 
 
 class ExportTests(unittest.TestCase):
+    def test_diagnostic_workload_covers_multiple_locations_without_changing_request_rate(self):
+        class Response:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, *_args):
+                return b'{"features":[{}]}'
+
+        workload = Workload("http://example.test", 60, 3)
+        workload.hotel_paths = DIAGNOSTIC_HOTELS
+        with patch("urllib.request.urlopen", return_value=Response()) as request:
+            for _ in range(10):
+                workload.slots.acquire()
+                workload.request("/hotels")
+        workload.stop()
+        paths = [call.args[0].full_url.removeprefix("http://example.test") for call in request.call_args_list]
+        self.assertEqual(set(paths), set(DIAGNOSTIC_HOTELS))
+        self.assertEqual(paths[:5], paths[5:])
+        self.assertTrue(all(row["valid_response"] for row in workload.records))
+        self.assertEqual(len({row["trace_id"] for row in workload.records}), 10)
+
     def test_log_pagination_keeps_identical_boundary_events(self):
         rows = [(1, "a"), (2, "b"), (2, "b"), (3, "c"), (10, "d")]
 
@@ -162,6 +161,19 @@ class ExportTests(unittest.TestCase):
 
 
 class AgentInputTests(unittest.TestCase):
+    def test_tail_latency_report_does_not_require_bulk_latency_degradation(self):
+        rows = self.records() * 200
+        # Copy before changing individual observations shared by multiplication.
+        rows = [dict(row) for row in rows]
+        changed = 0
+        for row in rows:
+            if row["phase"] == "incident" and changed < 4:
+                row["duration_ms"] = 200
+                changed += 1
+        prompt = investigation_prompt(0, 180_000_000_000, rows)
+        self.assertIn("A small fraction of requests", prompt)
+        self.assertNotIn("baseline", prompt)
+
     def records(self, failed=False, slow=False):
         return [{"route": "/hotels", "phase": phase, "started_unix_ns": started,
                  "status": 0 if failed and phase == "incident" else 200,
@@ -186,7 +198,7 @@ class AgentInputTests(unittest.TestCase):
             prompt = (bundle / "prompt.md").read_text()
             self.assertIn("around 1970-01-01T00:02+00:00", prompt)
             self.assertIn("`/hotels` failed", prompt)
-            for private in ("private-request-record", "baseline", "recovery", "ground_truth", "Docker", "rate-service-stall"):
+            for private in ("private-request-record", "baseline", "recovery", "ground_truth", "Docker", "profile-db-latency"):
                 self.assertNotIn(private, prompt)
             self.assertEqual(list(Path(directory).iterdir()), [bundle])
 
@@ -245,7 +257,7 @@ class RunnerTests(unittest.TestCase):
     def execute(self, output, export):
         args = SimpleNamespace(output=output, rps=2, request_timeout=3,
                                phase_seconds=0, warmup_seconds=0, settle_seconds=0)
-        with patch("run.preflight"), patch("run.Workload", self.StaticWorkload), \
+        with patch("run.preflight"), patch("run.check_testbed"), patch("run.Workload", self.StaticWorkload), \
              patch("run.export", side_effect=export), contextlib.redirect_stdout(io.StringIO()):
             return run_case(FakeDocker(), {"frontend": "http://example.test"}, "healthy", args, io.StringIO())
 

@@ -62,7 +62,7 @@ def export(endpoints, project, start_ns, end_ns, requests, output, settle_second
     })
     if metrics.get("status") != "success":
         raise RuntimeError("Prometheus range query failed")
-    write_json(output / "metrics.json", {"query": metrics_query, "step_seconds": 10, "response": metrics})
+    write_json(output / "metrics.json.gz", {"query": metrics_query, "step_seconds": 10, "response": metrics})
     selector = '{job="hotel-reservation",compose_project="' + project + '"}'
 
     def fetch_logs(start, end, limit):
@@ -71,7 +71,7 @@ def export(endpoints, project, start_ns, end_ns, requests, output, settle_second
         }, {"X-Loki-Response-Encoding-Flags": "categorize-labels"})
 
     logs = collect_logs(fetch_logs, start_ns, end_ns)
-    write_json(output / "logs.json", {"query": selector, "entries": logs, "complete": True})
+    write_json(output / "logs.json.gz", {"query": selector, "entries": logs, "complete": True})
     trace_ids = {request["trace_id"] for request in requests if request.get("trace_id") and request["started_unix_ns"] >= start_ns}
     traces, missing = {}, set(trace_ids)
 
@@ -94,7 +94,7 @@ def export(endpoints, project, start_ns, end_ns, requests, output, settle_second
         if not missing or time.monotonic() >= deadline:
             break
         time.sleep(2)
-    write_json(output / "traces.json", {"data": list(traces.values()), "missing_trace_ids": sorted(missing)})
+    write_json(output / "traces.json.gz", {"data": list(traces.values()), "missing_trace_ids": sorted(missing)})
     return metrics["data"]["result"], logs, list(traces.values()), sorted(missing)
 
 

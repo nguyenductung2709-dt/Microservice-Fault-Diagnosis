@@ -35,8 +35,18 @@ def investigation_prompt(start, end, records):
             return values[math.ceil(.95 * len(values)) - 1] if values else None
 
         before, during = p95(samples["baseline"]), p95(incident)
-        if before is not None and during > before * 1.5 and during - before > 10:
+        before_mean = sum(row["duration_ms"] for row in samples["baseline"]) / len(samples["baseline"]) if samples["baseline"] else None
+        during_mean = sum(row["duration_ms"] for row in incident) / len(incident)
+        if before is not None and ((during > before * 1.5 and during - before > 10)
+                                   or (during_mean > before_mean * 1.3 and during_mean - before_mean > 2)):
             symptoms.append(f"Requests to `{route}` appeared slower than earlier requests.")
+        elif len(samples["baseline"]) >= 100 and len(incident) >= 100:
+            def p99(rows):
+                values = sorted(row["duration_ms"] for row in rows)
+                return values[math.ceil(.99 * len(values)) - 1]
+            before_tail, during_tail = p99(samples["baseline"]), p99(incident)
+            if during_tail > before_tail * 1.5 and during_tail - before_tail > 20:
+                symptoms.append(f"A small fraction of requests to `{route}` took unusually long compared with earlier requests.")
 
     report = " ".join(symptoms) if symptoms else "Check whether requests show errors or unusual latency."
     return (
@@ -55,7 +65,7 @@ def investigation_prompt(start, end, records):
 def prepare_agent_input(destination, start_ns, end_ns, records):
     destination = Path(destination)
     for name in EVIDENCE_FILES:
-        if not (destination / name).is_file():
+        if not any((destination / candidate).is_file() for candidate in (name, name + ".gz")):
             raise FileNotFoundError(f"Missing exported evidence: {destination / name}")
     # Use in-memory request observations; no private records or phase labels are exported.
     prompt = investigation_prompt(start_ns, end_ns, records)

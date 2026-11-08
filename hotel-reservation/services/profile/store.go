@@ -139,7 +139,7 @@ func decodeCachedProfile(id string, raw []byte) (*pb.Hotel, bool) {
 
 // Missing/failed MongoDB reads never reach this function, preventing cached nulls.
 // Fills finish in the request scope so failures retain their trace context.
-func writeCachedProfile(ctx context.Context, cache profileCache, id string, hotel *pb.Hotel) bool {
+func writeCachedProfile(ctx context.Context, cache profileCache, id string, hotel *pb.Hotel, ttlSeconds int32) bool {
 	if cache == nil {
 		return true
 	}
@@ -150,7 +150,7 @@ func writeCachedProfile(ctx context.Context, cache profileCache, id string, hote
 		return false
 	}
 	_, finish := profileDependency(ctx, "memcached_set_profile", "memcached", "memcached-profile", true)
-	err = cache.Set(&memcache.Item{Key: id, Value: encoded})
+	err = cache.Set(&memcache.Item{Key: id, Value: encoded, Expiration: ttlSeconds})
 	finish(err)
 	return err == nil
 }

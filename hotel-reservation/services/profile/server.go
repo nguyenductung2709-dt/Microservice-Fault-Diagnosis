@@ -31,14 +31,15 @@ type Server struct {
 
 	uuid string
 
-	TracerProvider trace.TracerProvider
-	Port           int
-	IpAddr         string
-	MongoClient    *mongo.Client
-	Registry       *registry.Client
-	MemcClient     *memcache.Client
-	store          profileStore
-	cache          profileCache
+	TracerProvider  trace.TracerProvider
+	Port            int
+	IpAddr          string
+	MongoClient     *mongo.Client
+	Registry        *registry.Client
+	MemcClient      *memcache.Client
+	CacheTTLSeconds int32
+	store           profileStore
+	cache           profileCache
 }
 
 // Run starts the server
@@ -190,7 +191,7 @@ func (s *Server) GetProfiles(ctx context.Context, req *pb.Request) (result *pb.R
 			hotel, err := s.loadProfile(ctx, id)
 			results[i] = lookup{hotel: hotel, err: err}
 			if err == nil {
-				results[i].writeFailed = !writeCachedProfile(ctx, cache, id, hotel)
+				results[i].writeFailed = !writeCachedProfile(ctx, cache, id, hotel, s.CacheTTLSeconds)
 			}
 		}(i, id)
 	}

@@ -43,11 +43,25 @@ services:
       restart_policy:
         condition: any
 
+  profile-db-hop:
+    image: deathstarbench/hotel-reservation:latest
+    entrypoint: ["python3", "/experiment-proxy.py"]
+    environment:
+      DATABASE_HOST: mongodb-profile
+      RESPONSE_DELAY_MS: "20"
+    volumes:
+      - ../experiments/database_proxy.py:/experiment-proxy.py:ro
+    depends_on:
+      - mongodb-profile
+    restart: unless-stopped
+
   profile:
     configs:
       - source: server_config
         target: /config.json
     environment:
+      - PROFILE_CACHE_TTL_SECONDS=2
+      - PROFILE_MONGO_ADDRESS=profile-db-hop:27017
       - TLS
       - GC
       - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
@@ -63,6 +77,7 @@ services:
     entrypoint: profile
     stop_grace_period: 30s
     depends_on:
+      - profile-db-hop
       - mongodb-profile
       - memcached-profile
       - consul
@@ -439,6 +454,7 @@ services:
         condition: any
 
   mongodb-profile:
+    cpus: 0.15
     image: mongo:5.0
     hostname: profile-db
     volumes:
