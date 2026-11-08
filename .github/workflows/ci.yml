@@ -95,12 +95,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Install agent SDK
+        working-directory: .
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r agent/requirements.txt
       - name: Test agent evidence access and tool loop
         working-directory: .
-        run: python3 -B -m unittest discover -s agent -p 'test_*.py' -v
+        run: .venv/bin/python -B -m unittest discover -s agent -p 'test_*.py' -v
       - name: Test experiment cleanup and telemetry export
         working-directory: .
-        run: python3 -B -m unittest discover -s experiments -p 'test_*.py' -v
+        run: .venv/bin/python -B -m unittest discover -s experiments -p 'test_*.py' -v
 
   lint:
     name: Lint and static analysis
