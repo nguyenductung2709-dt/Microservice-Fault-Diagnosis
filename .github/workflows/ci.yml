@@ -89,8 +89,18 @@ jobs:
           cache: true
       - name: Test tracing, logging, and metrics
         run: go test -race -mod=vendor ./observability/... ./cmd/reservation
+
+  python-tests:
+    name: Agent and experiment tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test agent evidence handling and reports
+        working-directory: .
+        run: python3 -B -m unittest discover -s agent -p 'test_*.py' -v
       - name: Test experiment cleanup and telemetry export
-        run: python3 -m unittest discover -s experiments -p 'test_*.py' -v
+        working-directory: .
+        run: python3 -B -m unittest discover -s experiments -p 'test_*.py' -v
 
   lint:
     name: Lint and static analysis
