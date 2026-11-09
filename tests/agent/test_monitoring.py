@@ -101,6 +101,14 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(second.data["spans"][0]["tags"]["dependency.name"], "mongodb-profile")
         self.assertEqual(second.data["spans"][0]["duration_ms"], 20)
 
+    def test_empty_operation_search_returns_exact_service_operation_names(self):
+        with patch('urllib.request.urlopen', side_effect=[response({'data': []}),
+                response({'data': [{'name': 'HTTP GET /lookup', 'spanKind': 'server'}]})]):
+            result = self.monitoring.find_traces('gateway', 'GET /lookup', START, END, 20, 5)
+        self.assertEqual(result.data['traces'], [])
+        self.assertEqual(result.data['available_operations_if_empty'], ['HTTP GET /lookup'])
+        self.assertEqual(len(result.sources), 2)
+
     def test_query_and_http_errors_retain_source_details(self):
         with patch("urllib.request.urlopen", return_value=response({"status": "error", "error": "invalid PromQL"})):
             with self.assertRaisesRegex(BackendError, "invalid PromQL") as error:

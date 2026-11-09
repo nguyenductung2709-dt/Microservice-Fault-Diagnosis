@@ -1,5 +1,6 @@
 """Population measurements for the same dependency operation and parent RPC."""
 
+import hashlib
 import json
 import math
 
@@ -21,20 +22,64 @@ class DependencyMeasurements:
             if all(scope.values()):  # Startup operations have no parent request population.
                 unique[tuple(scope.values())] = scope
         rows, partial = self._take(list(unique.values()), 50, source)
-        return self._result({'dependency_operations': rows, 'partial': partial or len(raw['data']) >= 101,
+        for scope in rows:
+            scope['scope_id'] = hashlib.sha256(json.dumps({k: scope[k] for k in SCOPE}, sort_keys=True).encode()).hexdigest()[:12]
+        sources, available_services = [source], sorted({row['service'] for row in rows})
+        if service and not rows:
+            catalog, catalog_source = self._fetch('prometheus', '/api/v1/series', {
+                'match[]': 'dependency_operation_duration_seconds_count', 'start': start, 'end': end, 'limit': 101})
+            sources.append(catalog_source)
+            available_services = sorted({row.get('service_name', '') for row in catalog['data']} - {''})
+        if not hasattr(self, '_dependency_scopes'):
+            self._dependency_scopes = {}
+        partial = partial or len(raw['data']) >= 101
+        self._dependency_scopes[service] = {'rows': rows, 'sources': sources, 'partial': partial}
+        return self._result({'dependency_operations': rows, 'partial': partial,
+                             'available_services': available_services,
                              'note': 'Exact observed operation/parent RPC combinations, not a fault diagnosis. '
-                                     'Use a scope implicated by the request traces in compare_dependency.'}, [source])
+                                     'Pass scope_id to compare_dependency; it resolves the exact operation and parent RPC filters. '
+                                     'This catalog is limited to the selected service. An empty list does not rule out other services; '
+                                     'available_services lists observed alternatives when the selected service has no scopes. Use one of those services or an empty service to discover scopes.'}, sources)
 
-    def compare_dependency(self, service, dependency, operation, parent_rpc_service, parent_rpc_method, windows=None):
+    def compare_dependency(self, service='', dependency='', operation='', parent_rpc_service='', parent_rpc_method='', windows=None, scope_id=''):
+        if scope_id:
+            catalogs = getattr(self, '_dependency_scopes', {})
+            candidates = [row for catalog in catalogs.values() for row in catalog['rows'] if row.get('scope_id') == scope_id]
+            if not candidates:
+                self.discover_dependencies('', self.incident.start_utc, self.incident.end_utc)
+                candidates = [row for row in self._dependency_scopes['']['rows'] if row.get('scope_id') == scope_id]
+            if not candidates:
+                raise ValueError('Unknown scope_id; use an ID returned by dependency discovery')
+            service, dependency, operation, parent_rpc_service, parent_rpc_method = (candidates[0][k] for k in SCOPE)
         scope = dict(zip(SCOPE, (service, dependency, operation, parent_rpc_service, parent_rpc_method)))
         if not all(isinstance(v, str) and 0 < len(v) <= 200 for v in scope.values()):
             raise ValueError('Provide exact nonempty dependency and parent RPC scope from discover_schema(backend="dependencies")')
+        selected_windows = self._windows(windows or [])
+        observed = getattr(self, '_dependency_scopes', {}).get(service)
+        if observed is None:
+            self.discover_dependencies(service, self.incident.start_utc, self.incident.end_utc)
+            observed = self._dependency_scopes[service]
+        if not any(all(row.get(k) == v for k, v in scope.items()) for row in observed['rows']) and observed.get('partial'):
+            # Absence from a sampled catalog is unknown. Check this exact
+            # scope before rejecting a legitimate operation beyond the page.
+            labels = dict(zip(('service_name', 'dependency_name', 'dependency_operation', 'parent_rpc_service', 'parent_rpc_method'), scope.values()))
+            selector = 'dependency_operation_duration_seconds_count{' + ','.join(k + '=' + json.dumps(v) for k, v in labels.items()) + '}'
+            exact, exact_source = self._fetch('prometheus', '/api/v1/series', {
+                'match[]': selector, 'start': self.incident.start_utc, 'end': self.incident.end_utc, 'limit': 1})
+            observed['sources'].append(exact_source)
+            if exact['data']:
+                observed['rows'].append(scope)
+        if not any(all(row.get(k) == v for k, v in scope.items()) for row in observed['rows']):
+            from monitoring import BackendError
+            raise BackendError(f'This exact dependency/parent RPC scope was not observed for {service}. Copy a discovered scope verbatim: {observed["rows"][:8]}. '
+                               'An empty local catalog does not imply that other services lack dependency metrics.',
+                               {'backend': 'prometheus', 'validation_scope': scope, 'source_requests': observed['sources']})
         op_labels = dict(zip(('service_name', 'dependency_name', 'dependency_operation', 'parent_rpc_service', 'parent_rpc_method'), scope.values()))
         request_labels = {'service_name': service, 'rpc_service': parent_rpc_service, 'rpc_method': parent_rpc_method}
         def selector(labels):
             return '{' + ','.join(k + '=' + json.dumps(v) for k, v in labels.items()) + '}'
-        rows, sources = [], []
-        for window in self._windows(windows or []):
+        rows, sources = [], list(observed['sources'])
+        for window in selected_windows:
             duration = str(window['duration_ms']) + 'ms'
             measures = {
                 'operations': 'dependency_operation_duration_seconds_count' + selector(op_labels),
@@ -63,6 +108,8 @@ class DependencyMeasurements:
             for field, name in [('duration_per_operation_ms', 'duration_ratio_to_first'), ('operations_per_request', 'work_ratio_to_first')]:
                 row[name] = row[field] / first[field] if row[field] is not None and first[field] not in (None, 0) else None
         return self._result({'scope': scope, 'windows': rows, 'partial': False,
+                             'comparison_fields': {'duration_per_operation_ms': {'units': 'milliseconds', 'quantity': 'mean duration per dependency operation'},
+                                                   'operations_per_request': {'units': 'operations/request', 'quantity': 'completed dependency operations per incoming RPC'}},
                              'note': 'All completed operation attempts, independent of trace sampling. Parent RPC and dependency counts '
                                      'share service/method/time filters; rates/increases are scrape-based estimates. Minimum coverage is '
                                      '5 operations and 10 parent requests per comparison window, not a statistical significance test. '

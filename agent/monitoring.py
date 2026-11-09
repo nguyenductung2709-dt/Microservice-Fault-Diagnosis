@@ -52,11 +52,21 @@ WINDOWS = {"type": "array", "maxItems": 6, "items": {"type": "object", "properti
     "label": {"type": "string"}, **TIMES}, "required": ["label", "start_utc", "end_utc"], "additionalProperties": False},
     "description": "[] summarizes the whole observation window. Or choose 1-6 windows each >= 1 second. Boundaries are rounded inward to backend millisecond precision."}
 TOOLS += [
+    tool("summarize_timeseries", "Summarize a selected metric in consecutive, nonoverlapping time buckets to inspect when behavior changes. "
+         "Optionally group by discovered labels to compare populations and their composition. Start with 4-6 buckets; counters need at least two scrapes per bucket. "
+         "counter_increase/rate apply to counters, duration_mean to histogram base names (weighted sum/count), gauge_mean to gauges. "
+         "Missing values stay null. Returns named windows for numerical claim comparisons; compare windows in the SAME group. "
+         "This tool returns measurements, not baseline/fault boundaries or a cause.", {
+        "metric": {"type": "string"}, "filters": FILTERS,
+        "statistic": {"type": "string", "enum": ["counter_increase", "counter_rate", "duration_mean", "gauge_mean"]},
+        "group_by": {"type": "array", "maxItems": 2, "items": {"type": "string"},
+                     "description": "Zero to two observed label names. [] combines all matching series."},
+        **TIMES, "buckets": {"type": "integer", "minimum": 2, "maximum": 24},
+        "group_limit": {"type": "integer", "minimum": 1, "maximum": 12}}),
     tool("compare_dependency", "Compare a chosen dependency operation when relevant to the current hypothesis. Measures duration per operation AND operations per incoming parent RPC across the SAME time windows using population metrics. "
-         "Scope must identify the exact service, dependency, operation and parent RPC from discover_schema(backend=dependencies) or request traces. "
+         "Use scope_id returned by discover_schema(backend=dependencies); all service, dependency and parent RPC labels are resolved automatically. "
          "[] windows summarizes the whole observation window; choose explicit intervals to compare changes. The tool returns measurements, not a root-cause label.", {
-        "service": {"type": "string"}, "dependency": {"type": "string"}, "operation": {"type": "string"},
-        "parent_rpc_service": {"type": "string"}, "parent_rpc_method": {"type": "string"}, "windows": WINDOWS}),
+        "scope_id": {"type": "string"}, "windows": WINDOWS}),
     tool("discover_schema", "Discover exact metric labels/values, indexed log labels versus parsed JSON fields and event examples, "
          "exact trace operation names, or dependency-operation/parent-RPC combinations (backend=dependencies). Use before guessing filters or operations. Empty metric/service discovers names.", {
         "backend": {"type": "string", "enum": ["metrics", "logs", "traces", "dependencies"]},
@@ -167,6 +177,7 @@ class Monitoring(Measurements):
                          **({"histograms": row["histograms"]} if "histograms" in row else {})})
         page, partial = self._take(rows, limit, source)
         return QueryResult({"result_type": data["resultType"], "series": page,
+                            "comparison_fields": {"value": {"units": "native query units", "quantity": "one unambiguous numerical series"}},
                             "partial": partial, "returned_series": len(page),
                             "alignment_samples_excluded": excluded, "warnings": payload.get("warnings", []),
                             "note": "Evaluation timestamps are UTC. Backend-aligned samples outside the requested range are excluded. "
@@ -259,8 +270,20 @@ class Monitoring(Measurements):
                              "error_span_count": sum(span["error"] for span in spans), "span_count": len(spans)})
         rows.sort(key=lambda row: row["max_matching_duration_ms"], reverse=True)
         page, partial = self._take(rows, limit, source)
+        sources, available_operations = [source], None
+        if not page and operation:
+            catalog, catalog_source = self._fetch('jaeger', '/api/operations', {'service': service})
+            sources.append(catalog_source)
+            names = [row['name'] if isinstance(row, dict) else row for row in catalog['data']]
+            available_operations, _ = self._take(sorted(set(names)), 100, catalog_source)
         return QueryResult({"traces": page, "partial": partial or len(raw["data"]) >= limit + 1,
-                            "note": "Limited Jaeger search sample, sorted within the sample. Not global percentiles or globally slowest traces."}, [source])
+                            "available_operations_if_empty": available_operations,
+                            "sample_start_range": {"earliest": min(row['start_utc'] for row in page),
+                                                   "latest": max(row['start_utc'] for row in page)} if page else None,
+                            "note": "Limited Jaeger search sample, sorted within the sample. Not global percentiles or globally slowest traces. "
+                                    "Search results may cover only the recent end of the requested interval. Narrow times to the observed regression/reference "
+                                    "and adjust the duration filter to the behavior being explained. If empty, use the exact operation names returned in available_operations_if_empty; "
+                                    "the catalog itself is not restricted to the requested interval."}, sources)
 
     def get_trace(self, trace_id, offset=0, limit=40):
         if not isinstance(trace_id, str) or not re.fullmatch(r"[0-9a-fA-F]{1,32}", trace_id):

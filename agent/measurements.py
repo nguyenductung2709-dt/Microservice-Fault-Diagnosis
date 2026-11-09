@@ -6,6 +6,7 @@ import re
 
 from incident import unix_ns, utc
 from dependencies import DependencyMeasurements
+from evidence import metric_units, log_units
 
 
 def identifier(value):
@@ -18,6 +19,8 @@ def matchers(filters):
     if len(filters) > 12 or len({f['field'] for f in filters}) != len(filters):
         raise ValueError("Use at most 12 distinct equality filters")
     return [(identifier(f['field']), json.dumps(str(f['value']))) for f in filters]
+
+
 
 
 class Measurements(DependencyMeasurements):
@@ -190,12 +193,12 @@ class Measurements(DependencyMeasurements):
         result = self._compare(windows or [], build, 'loki', statistic)
         result.sources = schema.sources + result.sources
         result.data.update(service=service, event=event, measure=measure, filters=filters,
-                           units="matching log entries" if statistic == 'count' else "units of the selected log field",
+                           units=log_units(measure, statistic),
                            note=result.data['note'] + ' Numeric sum/mean exclude missing or nonnumeric fields and parse errors; count counts matching valid JSON records.')
+        result.data['comparison_fields'] = {'value': {'units': result.data['units'], 'quantity': statistic + ' ' + (measure or 'matching entries')}}
         return result
 
-    def aggregate_metrics(self, metric, filters=None, statistic="counter_increase", windows=None):
-        requested_metric = metric
+    def _metric_query(self, metric, filters, statistic, group_by=()):
         if statistic == 'duration_mean' and metric.endswith(('_sum', '_count')):
             metric = metric.rsplit('_', 1)[0]
         if not re.fullmatch(r"[a-zA-Z_:][a-zA-Z0-9_:]*", metric):
@@ -206,23 +209,85 @@ class Measurements(DependencyMeasurements):
         if schema is None:
             schema = self.discover_schema('metrics', service, metric)
         known = schema.data['labels']
-        unknown = [field for field, _ in selected if field not in known]
+        unknown = sorted(({field for field, _ in selected} | set(group_by)) - set(known))
         if unknown:
             from monitoring import BackendError
             raise BackendError(f'Labels {unknown} are not in the sampled schema for {metric}. Observed labels: {list(known)}. '
                                'Use a different metric or log aggregation for these fields.',
                                {'backend': 'prometheus', 'validation_schema': schema.data, 'source_requests': schema.sources})
         labels = '{' + ','.join(f'{k}={v}' for k, v in selected) + '}' if selected else ''
-        if statistic not in ('counter_increase', 'counter_rate', 'duration_mean'):
-            raise ValueError("Choose counter_increase, counter_rate, or duration_mean")
+        if statistic not in ('counter_increase', 'counter_rate', 'duration_mean', 'gauge_mean'):
+            raise ValueError("Choose counter_increase, counter_rate, duration_mean, or gauge_mean")
+        grouping = ' by (' + ','.join(group_by) + ')' if group_by else ''
         def build(duration):
             if statistic == 'duration_mean':
-                return f'sum(increase({metric}_sum{labels}[{duration}ms])) / sum(increase({metric}_count{labels}[{duration}ms]))'
+                return f'sum{grouping}(increase({metric}_sum{labels}[{duration}ms])) / sum{grouping}(increase({metric}_count{labels}[{duration}ms]))'
+            if statistic == 'gauge_mean':
+                return f'avg{grouping}(avg_over_time({metric}{labels}[{duration}ms]))'
             function = 'increase' if statistic == 'counter_increase' else 'rate'
-            return f'sum({function}({metric}{labels}[{duration}ms]))'
+            return f'sum{grouping}({function}({metric}{labels}[{duration}ms]))'
+        return metric, schema, build
+
+    def aggregate_metrics(self, metric, filters=None, statistic="counter_increase", windows=None):
+        requested_metric = metric
+        metric, schema, build = self._metric_query(metric, filters, statistic)
         result = self._compare(windows or [], build, 'prometheus', statistic)
         result.sources = schema.sources + result.sources
         result.data.update(metric=metric, requested_metric=requested_metric, filters=filters or [],
-                           units="per second" if statistic == 'counter_rate' else ('metric duration units' if statistic == 'duration_mean' else 'counter units'),
+                           units=metric_units(metric, statistic),
                            note=result.data['note'] + ' Filters must be labels on this exact metric. Empty filters aggregate ALL services; do not attribute that result to a single service. Short windows need at least two scrapes.')
+        result.data['comparison_fields'] = {'value': {'units': result.data['units'], 'quantity': statistic + ' ' + metric}}
         return result
+
+    def summarize_timeseries(self, metric, filters, statistic, group_by, start_utc, end_utc, buckets=6, group_limit=6):
+        lower, upper = self._window(start_utc, end_utc)
+        if type(buckets) is not int or not 2 <= buckets <= 24:
+            raise ValueError('Use 2-24 buckets')
+        self._limit(group_limit, 12)
+        if not isinstance(group_by, list) or len(group_by) > 2 or len(set(group_by)) != len(group_by):
+            raise ValueError('Group by zero to two distinct observed label names')
+        group_by = [identifier(name) for name in group_by]
+        # Keep every bucket inside the requested interval. At most buckets-1 ms
+        # at the end is excluded so query_range has a constant integer-ms step.
+        lower_ms, upper_ms = (lower + 999999) // 1000000, upper // 1000000
+        width = (upper_ms - lower_ms) // buckets
+        if width < 1000:
+            raise ValueError('Each bucket must span at least one second; use fewer buckets or a longer interval')
+        metric, schema, build = self._metric_query(metric, filters, statistic, group_by)
+        query = build(width)
+        endpoints = [(lower_ms + width * (i + 1)) * 1000000 for i in range(buckets)]
+        raw, source = self._fetch('prometheus', '/api/v1/query_range', {
+            'query': query, 'start': utc(endpoints[0]), 'end': utc(endpoints[-1]),
+            'step': f'{width}ms', 'limit': group_limit + 1, 'timeout': '15s'})
+        if raw['data']['resultType'] != 'matrix':
+            raise ValueError('Expected numerical range series')
+        series = sorted(raw['data']['result'], key=lambda row: json.dumps(row['metric'], sort_keys=True))
+        groups, rows = [], []
+        for index, series_row in enumerate(series[:group_limit], 1):
+            group = f'g{index}'
+            groups.append({'id': group, 'labels': series_row['metric']})
+            values = {round(float(stamp) * 1000): value for stamp, value in series_row.get('values', [])}
+            for bucket, endpoint in enumerate(endpoints, 1):
+                value = values.get(endpoint // 1000000)
+                value = float(value) if value is not None else None
+                rows.append({'label': f'{group}.b{bucket}', 'group': group,
+                             'start_utc': utc(endpoint - width * 1000000), 'end_utc': utc(endpoint),
+                             'value': value if value is not None and math.isfinite(value) else None,
+                             'warnings': raw.get('warnings', [])})
+        page, partial = self._take(rows, len(rows), source)
+        return self._result({'metric': metric, 'statistic': statistic, 'filters': filters, 'group_by': group_by,
+                             'comparison_fields': {'value': {'units': metric_units(metric, statistic),
+                                                             'quantity': statistic + ' ' + metric}},
+                             'groups': groups, 'windows': page, 'partial': partial or len(series) > group_limit,
+                             'bucket_seconds': width / 1000, 'query': query,
+                             'requested_start_utc': start_utc, 'requested_end_utc': end_utc,
+                             'covered_start_utc': utc(lower_ms * 1000000), 'covered_end_utc': utc(endpoints[-1]),
+                             'warnings': raw.get('warnings', []),
+                             'note': 'Population measurements over consecutive (start, end] buckets. Group IDs refer to labels above. '
+                                     'null is unknown, not zero or health. No groups means no usable series. '
+                                     'Counter results require at least two scrapes per bucket and are extrapolated estimates; '
+                                     'duration_mean is sum increase/count increase in native duration units. '
+                                     'gauge_mean averages samples within each series, then equally weights series; it is not a population-weighted mean. '
+                                     'Requested boundaries are rounded inward to integer milliseconds; the final covered boundary can omit fewer than buckets milliseconds. '
+                                     'Narrow filters/grouping or reduce buckets if partial. Buckets do not imply experiment phases or causal significance.'},
+                            schema.sources + [source])
