@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from agent import diagnose, load_environment, validate_citations
+from agent import DEFAULT_MODEL, DEFAULT_MAX_TURNS, DEFAULT_REASONING_EFFORT, diagnose, load_environment, validate_citations
 from incident import Incident
 from monitoring import Monitoring, QueryResult
 from agents import Model, ModelResponse, MaxTurnsExceeded, ModelBehaviorError
@@ -61,6 +61,13 @@ def message(text, status="completed", **overrides):
 
 
 class AgentTests(unittest.TestCase):
+    def test_default_configuration_and_hard_turn_cap(self):
+        self.assertEqual((DEFAULT_MODEL, DEFAULT_MAX_TURNS, DEFAULT_REASONING_EFFORT), ('gpt-6-luna', 12, 'medium'))
+        client = FakeModel([])
+        with self.assertRaisesRegex(ValueError, '2-12'):
+            diagnose(self.monitoring, self.output, model=client, max_turns=13, tracing=False)
+        self.assertEqual(client.requests, [])
+        self.query.assert_not_called()
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -134,7 +141,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(client.requests[0]["input"], [{"role": "user", "content": self.monitoring.incident.prompt}])
         self.assertEqual({tool.name for tool in client.requests[0]["tools"]},
                          {"query_metrics", "query_logs", "find_traces", "get_trace", "discover_schema",
-                          "aggregate_logs", "aggregate_metrics", "record_hypothesis", "compare_dependency"})
+                          "aggregate_logs", "aggregate_metrics", "summarize_timeseries", "compare_dependency"})
 
     def test_parallel_tools_have_unique_query_ids(self):
         client = FakeModel([[*call(), *call()], message("Unresolved [query:1, query:2].")])
@@ -175,7 +182,7 @@ class AgentTests(unittest.TestCase):
         client = FakeModel([call(), message('Insufficient evidence [query:1]')])
         diagnose(self.monitoring, self.output, model=client, max_turns=2, tracing=False)
         self.assertEqual(client.requests[-1]['model_settings'].tool_choice, 'none')
-        self.assertIn('FINAL REPORT ONLY', client.requests[-1]['system_instructions'])
+        self.assertIn('FINAL REPORT', client.requests[-1]['system_instructions'])
         metadata = json.loads((self.output / 'metadata.json').read_text())
         self.assertEqual(metadata['status'], 'completed')
         self.assertEqual(metadata['backend_queries'], 1)
@@ -211,7 +218,7 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(request["store"])
         self.assertEqual(request["max_output_tokens"], 8192)
         self.assertEqual(request["truncation"], "disabled")
-        self.assertEqual(request["reasoning"].effort, "low")
+        self.assertEqual(request["reasoning"].effort, "medium")
         self.assertIs(request["temperature"], omit)
         self.assertIn("reasoning.encrypted_content", request["include"])
         followup = create.call_args_list[1].kwargs["input"]
@@ -249,23 +256,3 @@ class AgentTests(unittest.TestCase):
         client = FakeModel([call(), call(), message('Limited evidence [query:2]')])
         diagnose(self.monitoring, self.output, model=client, tracing=False)
         self.assertEqual(self.query.call_count, 2)
-
-    def test_hypothesis_ledger_rejects_unknown_evidence_and_saves_valid_updates(self):
-        args = dict(hypothesis_id='', explanation='Dependency requests became more frequent', status='testing',
-                    supporting_queries=['query:1'], contradicting_queries=[], next_measurement='Measure work per request')
-        client = FakeModel([call(), call('record_hypothesis', **args), message('Unresolved [query:1]')])
-        diagnose(self.monitoring, self.output, model=client, tracing=False)
-        ledger = json.loads((self.output / 'hypotheses.json').read_text())
-        self.assertEqual(ledger['H1']['supporting_queries'], ['query:1'])
-        self.assertEqual(ledger['H1']['next_measurement'], 'Measure work per request')
-        self.assertEqual(self.query.call_count, 1)
-
-
-    def test_runtime_keeps_tool_choice_with_model_before_final_turn(self):
-        args = dict(hypothesis_id='', explanation='Compare competing causes', status='testing',
-                    supporting_queries=['query:1'], contradicting_queries=[], next_measurement='Choose a distinguishing observation')
-        client = FakeModel([call(), call(), call(), call(), call('record_hypothesis', **args),
-                            message('Cause unresolved [query:1]')])
-        diagnose(self.monitoring, self.output, model=client, tracing=False)
-        self.assertEqual(client.choices, ['auto'] * 6)
-        self.assertEqual(len(json.loads((self.output / 'hypotheses.json').read_text())), 1)

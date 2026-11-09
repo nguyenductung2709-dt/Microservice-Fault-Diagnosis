@@ -12,12 +12,18 @@ from agents.run import ModelInputData
 from agents.models.openai_provider import OpenAIProvider
 from openai.types.shared import Reasoning
 
-from monitoring import TOOLS, BackendError, QueryResult, tool
+from monitoring import TOOLS, BackendError
 from report import Diagnosis
+from investigation_state import InvestigationState, QueryIntent
+from evidence import describe_evidence, planned_measurements
 from pydantic import ValidationError
 
 
 class UnverifiedClaims(Exception):
+    pass
+
+
+class DraftReview(Exception):
     pass
 
 
@@ -37,35 +43,19 @@ class Investigation(RunHooks):
         self.reused_queries = 0
         self.cache = {}
         self.hypotheses = {}
+        self.state = InvestigationState(self.hypotheses)
         self.structured_queries = structured_queries
         self.finalizing = False
         self.results = {}
         self.checkpoints = []
-        self.measurement_feedback = ''
         self.measurement_retries = 0
-
-    def record_hypothesis(self, hypothesis_id, explanation, status, supporting_queries, contradicting_queries, next_measurement):
-        references = supporting_queries + contradicting_queries
-        if any(ref not in self.queries for ref in references):
-            raise ValueError("Hypothesis references must be saved query IDs")
-        if status not in ('testing', 'supported', 'rejected', 'unresolved'):
-            raise ValueError('Invalid hypothesis status')
-        if hypothesis_id and hypothesis_id not in self.hypotheses:
-            raise ValueError('Update an existing hypothesis ID, or use empty ID to create one')
-        key = hypothesis_id or f'H{len(self.hypotheses) + 1}'
-        self.hypotheses[key] = dict(explanation=explanation, status=status, supporting_queries=supporting_queries,
-                                    contradicting_queries=contradicting_queries, next_measurement=next_measurement)
-        return QueryResult({'hypothesis_id': key, **self.hypotheses[key], 'note': 'Agent hypothesis, not independent telemetry evidence.'}, [])
 
     async def execute(self, name, parameters):
         try:
             if self.finalizing:
                 raise ValueError('Investigation budget is exhausted; return the diagnosis from existing evidence')
-            if name == 'record_hypothesis':
-                result = self.record_hypothesis(**parameters)
-            else:
-                self.backend_queries += 1
-                result = await asyncio.to_thread(getattr(self.monitoring, name), **parameters)
+            self.backend_queries += 1
+            result = await asyncio.to_thread(getattr(self.monitoring, name), **parameters)
             return result.data, result.sources, 'ok'
         except (ValueError, TypeError, KeyError) as error:
             return {'error': str(error)}, [error.source] if isinstance(error, BackendError) else [], 'error'
@@ -75,14 +65,24 @@ class Investigation(RunHooks):
             self.tool_calls += 1
             number = self.tool_calls
             query_id = f"query:{number}"
-            parameters, sources, reused = None, [], None
+            parameters, sources, reused, intent, cached_evidence = None, [], None, None, None
+            investigation = None
             try:
                 parameters = json.loads(arguments)
+                if not isinstance(parameters, dict):
+                    raise ValueError('Tool arguments must be a JSON object')
+                if self.finalizing:
+                    raise ValueError('Final report turn: use existing evidence')
+                # Plans and receipts are derived from executed arguments, not model bookkeeping.
+                intent = QueryIntent(question=definition['name'], hypothesis_ids=[], prediction='Exploratory measurement',
+                                     assessments=[], measurements=planned_measurements(
+                                         definition['name'], parameters, self.monitoring.incident))
                 key = definition['name'] + ':' + json.dumps(parameters, sort_keys=True)
-                cacheable = definition['name'] != 'record_hypothesis'
+                cacheable = True
                 if cacheable and key in self.cache:
                     reused, task = self.cache[key]
                     data, _, status = await task
+                    cached_evidence = describe_evidence(definition['name'], parameters, data)
                     self.reused_queries += 1
                     data = {'reused_query_id': reused, 'note': 'Identical query already executed. Use the original result; no new backend request.'}
                 else:
@@ -92,11 +92,14 @@ class Investigation(RunHooks):
                     data, sources, status = await task
                     if cacheable and status == 'error':
                         self.cache.pop(key, None)  # Transient failures may be retried.
-            except (ValueError, TypeError) as error:
+            except (ValueError, TypeError, KeyError) as error:
                 data, status = {'error': str(error)}, 'error'
-            visible = {'query_id': query_id, 'status': status, **data}
+            visible = {**data, 'query_id': query_id, 'status': status}
+            visible['evidence'] = cached_evidence if reused else describe_evidence(definition['name'], parameters or {}, data)
+            self.state.measured(query_id, intent, len(self.usage), status, reused, {'tool': definition['name'], **visible})
             filename = f'queries/query-{number:04d}.json.gz'
             receipt = {'query_id': query_id, 'tool': definition['name'], 'arguments': parameters,
+                       'investigation': investigation,
                        'received_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
                        'response': visible, 'source_requests': sources, 'reused_query_id': reused}
             with gzip.open(self.output / filename, 'wt', encoding='utf-8') as handle:
@@ -110,22 +113,15 @@ class Investigation(RunHooks):
                 print(query_id, definition['name'], arguments, output, file=sys.stderr, flush=True)
             return output
         return FunctionTool(name=definition['name'], description=definition['description'],
-                            params_json_schema=definition['parameters'], on_invoke_tool=invoke)
+                            params_json_schema=copy.deepcopy(definition['parameters']), on_invoke_tool=invoke)
 
     def prepare_input(self, call):
         turn = len(self.usage) + 1
         self.finalizing = turn == self.max_turns
         call.agent.model_settings.tool_choice = 'none' if self.finalizing else 'auto'
-        budget = (f'\nRuntime budget: model turn {turn}/{self.max_turns}. '
-                  f'{max(0, self.max_turns - turn)} turns remain after this call. ')
-        if self.finalizing:
-            budget += 'FINAL REPORT ONLY. Tools are disabled. Report supported findings and uncertainty from the available evidence.'
-        elif turn >= self.max_turns - 2:
-            budget += 'Prioritize the remaining uncertainty or finalize.'
-        if self.measurement_feedback:
-            budget += '\nUnverified numerical claims in the previous draft: ' + self.measurement_feedback
-        if self.hypotheses:
-            budget += '\nSaved hypothesis ledger: ' + json.dumps(self.hypotheses)
+        budget = f'\nModel turn {turn}/{self.max_turns}. '
+        budget += ('FINAL REPORT: tools are disabled. Use existing evidence and state uncertainty.' if self.finalizing else
+                   'Use remaining calls for measurements that distinguish explanations. Batch independent calls; finalize when sufficient.')
         return ModelInputData(input=call.model_data.input, instructions=(call.model_data.instructions or '') + budget)
 
     async def on_llm_start(self, context, agent, system_prompt, input_items):
@@ -157,11 +153,10 @@ class Investigation(RunHooks):
                 return  # Let the SDK handle malformed structured output.
             draft.validate_sources(self.queries)
             problems = draft.claim_problems(self.results)
-            if problems and self.max_turns - len(self.usage) >= 2 and self.measurement_retries < 2:
-                self.measurement_feedback = json.dumps(problems)
+            if problems and len(self.usage) < self.max_turns and self.measurement_retries < 1:
                 self.measurement_retries += 1
                 self.checkpoints.append({'turn': len(self.usage), 'action': 'request_claim_evidence', 'problems': problems})
-                raise UnverifiedClaims(self.measurement_feedback)
+                raise UnverifiedClaims(json.dumps(problems))
 
 
     async def run(self, model, max_output_tokens, reasoning_effort, tracing):
@@ -170,8 +165,8 @@ class Investigation(RunHooks):
                                  response_include=["reasoning.encrypted_content"],
                                  reasoning=Reasoning(effort=reasoning_effort) if reasoning_effort != "auto" else None)
         agent = Agent(name="Telemetry investigator", instructions=self.instructions, model=model,
-                      model_settings=settings, tools=[self.tool(definition) for definition in [*TOOLS, HYPOTHESIS_TOOL]
-                             if self.structured_queries or definition['name'] not in ('aggregate_logs', 'aggregate_metrics')],
+                      model_settings=settings, tools=[self.tool(definition) for definition in TOOLS
+                             if self.structured_queries or definition['name'] not in ('aggregate_logs', 'aggregate_metrics', 'summarize_timeseries')],
                       output_type=Diagnosis, reset_tool_choice=False)
         prompt = self.monitoring.incident.prompt
         while len(self.usage) < self.max_turns:
@@ -180,11 +175,12 @@ class Investigation(RunHooks):
                                           run_config=RunConfig(model_provider=OpenAIProvider(use_responses=True),
                                                                workflow_name="Hotel reservation RCA",
                                                                tracing_disabled=not tracing, call_model_input_filter=self.prepare_input))
-            except UnverifiedClaims as error:
+            except (UnverifiedClaims, DraftReview) as error:
                 # Continue with the exact SDK input/output history, including tool
                 # call IDs and encrypted reasoning. The global turn budget remains.
-                prompt = [*self.transcript[1:], {'role': 'user', 'content': 'Claim evidence check: ' + str(error) +
-                          ' Correct or remove these claims, or obtain the missing evidence using tools you choose. Return a revised diagnosis within the remaining budget.'}]
+                prompt = [*self.transcript[1:], {'role': 'user', 'content':
+                          ('Draft evidence review: ' if isinstance(error, DraftReview) else 'Claim evidence check: ') + str(error) +
+                          ' Return a revised diagnosis within the remaining budget.'}]
                 continue
             self.transcript = [{"role": "system", "content": self.instructions}, *result.to_input_list()]
             if result.interruptions:
@@ -201,13 +197,3 @@ class Investigation(RunHooks):
                                              'note': 'Checks only declared numerical assertions, not causal correctness or semantic agreement with prose.'})
             return report
         raise RuntimeError('No report within the shared investigation budget')
-
-
-
-HYPOTHESIS_TOOL = tool('record_hypothesis',
-    'Save/update a concise testable hypothesis, supporting and contradicting query IDs, and the next discriminating measurement. '
-    'Use empty hypothesis_id to create one. This is working state, not new observational evidence.', {
-    'hypothesis_id': {'type': 'string'}, 'explanation': {'type': 'string'},
-    'status': {'type': 'string', 'enum': ['testing', 'supported', 'rejected', 'unresolved']},
-    'supporting_queries': {'type': 'array', 'items': {'type': 'string'}},
-    'contradicting_queries': {'type': 'array', 'items': {'type': 'string'}}, 'next_measurement': {'type': 'string'}})

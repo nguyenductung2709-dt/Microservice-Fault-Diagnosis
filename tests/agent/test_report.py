@@ -28,6 +28,13 @@ def report(text='CPU throttling increased', **overrides):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_field_mismatch_returns_the_available_field_and_native_units(self):
+        data = copy.deepcopy(CPU)
+        data['comparison_fields'] = {'value': {'units': 'seconds', 'quantity': 'duration_mean dependency_seconds'}}
+        problem = comparison('duration_per_operation_ms').problem({'query:1': data})
+        self.assertIn('comparison_fields', problem)
+        self.assertIn('seconds', problem)
+        self.assertIsNone(comparison().problem({'query:1': data}))
     def test_check_depends_on_claimed_quantity_not_global_cause_category(self):
         data = {'query:1': evidence()}
         self.assertIn('did not increase', comparison('duration_per_operation_ms').problem(data))
@@ -78,6 +85,8 @@ class ComparisonTests(unittest.TestCase):
 class InvestigationTests(unittest.TestCase):
     setUp = harness.AgentTests.setUp
 
+
+
     def test_cpu_diagnosis_can_finish_without_any_dependency_query(self):
         selected = call('aggregate_metrics', metric='cgroup_cpu_throttled_seconds_total',
                         filters=[{'field':'service_name','value':'frontend'}], statistic='counter_rate',
@@ -85,12 +94,12 @@ class InvestigationTests(unittest.TestCase):
         client = FakeModel([selected, message('Measured [query:1]', **report())])
         with patch.object(self.monitoring, 'aggregate_metrics', return_value=QueryResult({k:v for k,v in CPU.items() if k not in ('tool','status')}, [])), \
              patch.object(self.monitoring, 'compare_dependency') as dependency:
-            diagnose(self.monitoring, self.output, model=client, tracing=False)
+            diagnose(self.monitoring, self.output, model=client, tracing=False, max_turns=2)
         dependency.assert_not_called()
         self.query.assert_not_called()
-        self.assertEqual(client.choices, ['auto', 'auto'])
+        self.assertEqual(client.choices, ['auto', 'none'])
         result=json.loads((self.output/'diagnosis.json').read_text())
-        self.assertEqual(result['mechanism'], 'CPU quota contention in the frontend')
+        self.assertEqual(result['mechanism'], report()['mechanism'])
         self.assertEqual(result['localized_service'], 'frontend')
 
     def test_qualitative_error_diagnosis_does_not_require_numeric_or_dependency_evidence(self):
@@ -99,12 +108,13 @@ class InvestigationTests(unittest.TestCase):
         client=FakeModel([call('query_logs', query='{job="hotel-reservation"}',
                                    start_utc=self.context['start_utc'], end_utc=self.context['end_utc'],
                                    step_seconds=10, limit=10, direction='forward'), message('Evidence [query:1]', **args)])
-        logs=QueryResult({'entries':[{'fields':{'event':'config.reloaded','auth_error':'issuer_mismatch'}}]},[])
+        logs=QueryResult({'entries':[{'fields':{'event':'config.reloaded','auth_error':'issuer_mismatch','db_attempted':False}}]},[])
         with patch.object(self.monitoring,'query_logs',return_value=logs), patch.object(self.monitoring,'compare_dependency') as dependency:
-            diagnose(self.monitoring, self.output, model=client, tracing=False)
+            diagnose(self.monitoring, self.output, model=client, tracing=False, max_turns=6)
         dependency.assert_not_called()
         self.query.assert_not_called()
         self.assertEqual(len(client.requests),2)
+        self.assertEqual(json.loads((self.output/'diagnosis.json').read_text())['mechanism'], 'Authentication configuration mismatch')
 
     def test_even_a_dominant_database_trace_does_not_force_comparison(self):
         trace = QueryResult({'spans': [dict(service='profile',operation='mongo_profile',duration_ms=200,
@@ -119,7 +129,7 @@ class InvestigationTests(unittest.TestCase):
         self.query.return_value = QueryResult({k:v for k,v in CPU.items() if k not in ('tool','status')}, [])
         bad=report();bad['claims'][0]['comparison']['direction']='decreased'
         reasoning=harness.ResponseReasoningItem(type='reasoning',id='reasoning',summary=[],encrypted_content='checkpoint-state')
-        client=FakeModel([[reasoning,*call()], message('Bad [query:1]',**bad), message('Corrected [query:1]',**report())])
+        client=FakeModel([[reasoning,*call()], message('Bad [query:1]',**bad), message('Corrected [query:1]',**report(classification='inconclusive', mechanism='Cause unresolved'))])
         diagnose(self.monitoring,self.output,model=client,tracing=False,max_turns=5)
         self.assertEqual(client.choices,['auto']*3)
         self.assertEqual(self.query.call_count,1)
