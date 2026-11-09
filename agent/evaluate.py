@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Repeat blind agent investigations and summarize machine checks plus explicit human review."""
+"""Repeat blind agent investigations and summarize machine checks plus explicit reviewer assessment."""
 
 import argparse
+import contextlib
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 import datetime
+import gzip
 import json
 import os
 from pathlib import Path
@@ -11,7 +14,7 @@ import random
 import subprocess
 import sys
 
-from agent import DEFAULT_MODEL, load_environment
+from agent import DEFAULT_MODEL, load_environment, source_snapshot
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +26,7 @@ def score(run, review=None):
     report = json.loads((output / 'diagnosis.json').read_text()) if (output / 'diagnosis.json').exists() else None
     # Only the evaluator reads private control data, after the subprocess exits.
     truth = json.loads((Path(run['case']) / 'control/ground_truth.json').read_text())
-    expected = 'healthy' if truth['scenario'] == 'healthy' else 'degraded'
+    expected = truth.get('expected_classification', 'healthy' if truth['scenario'] == 'healthy' else 'degraded')
     supplied = (review or {}).get(run['id'], {})
     mechanism = supplied.get('mechanism_correct')
     localization = supplied.get('localization_correct')
@@ -37,13 +40,16 @@ def score(run, review=None):
             raise ValueError('unsupported_claim_indices must contain valid zero-based claim indices, or null pending review')
     checkpoints = json.loads((output / 'checkpoints.json').read_text()) if (output / 'checkpoints.json').exists() else []
     return {**run, 'scenario': truth['scenario'],
-            'measurement_checkpoint_passed': any(c['action'] == 'measurements_present' for c in checkpoints),
-            'measurement_retries': sum(c['action'] == 'request_measurement' for c in checkpoints), 'status': metadata.get('status', 'failed'), 'expected_classification': expected,
+            'experiment_validation_passed': truth.get('validation', {}).get('passed'),
+            'numerical_claims_checked': sum(c.get('count', 0) for c in checkpoints if c['action'] == 'declared_comparisons_checked'),
+            'source_sha256': metadata.get('source_sha256'),
+            'source_matches_frozen': metadata.get('source_sha256') == run['expected_source_sha256'] if run.get('expected_source_sha256') else None,
+            'measurement_retries': sum(c['action'] in ('request_measurement', 'request_claim_evidence') for c in checkpoints), 'status': metadata.get('status', 'failed'), 'expected_classification': expected,
             'classification': report['classification'] if report else None,
             'incident_correct': report['classification'] == expected if report else False,
             'mechanism_correct': mechanism, 'localization_correct': localization,
             'localized_service': report.get('localized_service', '') if report else '',
-            'mechanism_type': report.get('mechanism_type', 'unresolved') if report else None,
+            'mechanism': report.get('mechanism', '') if report else None,
             'unsupported_claim_indices': unsupported,
             'review_notes': supplied.get('notes', ''),
             'model_turns': len(metadata.get('usage', [])), 'tool_calls': metadata.get('tool_calls', 0),
@@ -62,13 +68,15 @@ def summarize(folder):
     groups = {}
     for mode in sorted({r['mode'] for r in rows}):
         subset = [r for r in rows if r['mode'] == mode]
-        checked = [r for r in subset if r['mechanism_correct'] is not None]
-        located = [r for r in subset if r['localization_correct'] is not None]
-        faults = [r for r in subset if r['expected_classification'] == 'degraded']
+        eligible = [r for r in subset if r['experiment_validation_passed'] is not False]
+        checked = [r for r in eligible if r['mechanism_correct'] is not None]
+        located = [r for r in eligible if r['localization_correct'] is not None]
+        faults = [r for r in eligible if r['expected_classification'] == 'degraded']
         fault_checked = [r for r in faults if r['mechanism_correct'] is not None]
-        audited = [r for r in subset if r['unsupported_claim_indices'] is not None]
+        audited = [r for r in eligible if r['unsupported_claim_indices'] is not None]
         groups[mode] = dict(runs=len(subset), completed=sum(r['status'] == 'completed' for r in subset),
-                            incident_correct=sum(r['incident_correct'] for r in subset),
+                            source_mismatches=sum(r['source_matches_frozen'] is False for r in subset),
+                            valid_experiments=len(eligible), incident_correct=sum(r['incident_correct'] for r in eligible),
                             localization_reviewed=len(located), localization_correct=sum(r['localization_correct'] for r in located),
                             fault_runs=len(faults), fault_mechanism_reviewed=len(fault_checked),
                             fault_mechanism_correct=sum(r['mechanism_correct'] for r in fault_checked),
@@ -76,33 +84,64 @@ def summarize(folder):
                             claims_reviewed_runs=len(audited), unsupported_claims=sum(len(r['unsupported_claim_indices']) for r in audited),
                             tool_errors=sum(r['tool_errors'] for r in subset),
                             input_tokens=sum(r['input_tokens'] for r in subset), output_tokens=sum(r['output_tokens'] for r in subset))
-    result = {'method': 'Blind model subprocesses. Automatic incident classification and completion checks. Mechanisms and unsupported claims require explicit human review; null is pending, never a pass. Historical-window repeats assess run variability, not generalization to new faults.',
+    result = {'method': 'Blind model subprocesses. Automatic incident classification and completion checks. Mechanisms and unsupported claims require explicit reviewer assessment; null is pending, never a pass. Historical-window repeats assess run variability, not generalization to new faults.',
               'groups': groups, 'runs': rows}
     (folder / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(groups, indent=2))
 
 
+def baseline_agent(ref, folder):
+    commit = subprocess.check_output(['git', 'rev-parse', '--verify', ref + '^{commit}'], cwd=ROOT, text=True).strip()
+    paths = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', commit, '--', 'agent'], cwd=ROOT, text=True).splitlines()
+    files = {}
+    for name in paths:
+        path = Path(name)
+        if path.parent != Path('agent') or path.name.startswith('test_') or path.suffix not in ('.py', '.txt'):
+            continue
+        content = subprocess.check_output(['git', 'show', f'{commit}:{name}'], cwd=ROOT)
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        files[name] = content.decode()
+    if not (folder / 'agent/agent.py').is_file():
+        raise ValueError('Baseline commit has no agent/agent.py')
+    return commit, files
+
+
 def run_cases(args):
     args.output.mkdir(parents=True, exist_ok=False)
-    jobs = [dict(id=f'{mode}-{case.name}-{repeat + 1}', case=str(case.resolve()), mode=mode,
-                 output=str((args.output / f'{mode}-{case.name}-{repeat + 1}').resolve()))
-            for mode in (('structured', 'native') if args.compare_native else ('structured',))
-            for case in args.cases for repeat in range(args.repeat)]
-    if len({job['id'] for job in jobs}) != len(jobs):
-        raise ValueError('Case directory names must be distinct')
-    random.Random(args.seed).shuffle(jobs)
-    (args.output / 'runs.json').write_text(json.dumps(jobs, indent=2) + '\n')
-    def execute(job):
-        command = [sys.executable, '-B', str(ROOT / 'agent/agent.py'), job['case'], '--model', args.model,
-                   '--max-turns', str(args.max_turns), '--output', job['output']]
-        if job['mode'] == 'native':
-            command.append('--native-queries')
-        with (args.output / (job['id'] + '.log')).open('w') as log:
-            result = subprocess.run(command, stdout=log, stderr=log, cwd=ROOT)
-        print(job['id'], 'completed' if result.returncode == 0 else 'failed', flush=True)
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        list(pool.map(execute, jobs))
-    # Private expected mechanisms are provided to the human reviewer only after all model runs.
+    frozen = source_snapshot()
+    with gzip.open(args.output / 'frozen-agent.json.gz', 'wt', encoding='utf-8') as handle:
+        json.dump(frozen, handle)
+    with contextlib.ExitStack() as lifetime:
+        baseline_path, baseline_ref = None, None
+        if args.baseline_ref:
+            baseline_path = Path(lifetime.enter_context(tempfile.TemporaryDirectory(prefix='rca-baseline-')))
+            baseline_ref, files = baseline_agent(args.baseline_ref, baseline_path)
+            with gzip.open(args.output / 'baseline-agent.json.gz', 'wt', encoding='utf-8') as handle:
+                json.dump({'commit': baseline_ref, 'files': files}, handle)
+        modes = ['structured'] + (['native'] if args.compare_native else []) + (['baseline'] if baseline_path else [])
+        jobs = [dict(expected_source_sha256=None if mode == 'baseline' else frozen['sha256'],
+                     baseline_ref=baseline_ref if mode == 'baseline' else None,
+                     id=f'{mode}-{case.name}-{repeat + 1}', case=str(case.resolve()), mode=mode,
+                     output=str((args.output / f'{mode}-{case.name}-{repeat + 1}').resolve()))
+                for mode in modes for case in args.cases for repeat in range(args.repeat)]
+        if len({job['id'] for job in jobs}) != len(jobs):
+            raise ValueError('Case directory names must be distinct')
+        random.Random(args.seed).shuffle(jobs)
+        (args.output / 'runs.json').write_text(json.dumps(jobs, indent=2) + '\n')
+        def execute(job):
+            script = baseline_path / 'agent/agent.py' if job['mode'] == 'baseline' else ROOT / 'agent/agent.py'
+            command = [sys.executable, '-B', str(script), job['case'], '--model', args.model,
+                       '--max-turns', str(args.max_turns), '--output', job['output']]
+            if job['mode'] == 'native':
+                command.append('--native-queries')
+            with (args.output / (job['id'] + '.log')).open('w') as log:
+                result = subprocess.run(command, stdout=log, stderr=log, cwd=ROOT)
+            print(job['id'], 'completed' if result.returncode == 0 else 'failed', flush=True)
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            list(pool.map(execute, jobs))
+    # Private labels are read only after every agent subprocess has finished.
     reviews = {}
     for job in jobs:
         truth = json.loads((Path(job['case']) / 'control/ground_truth.json').read_text())
@@ -121,6 +160,7 @@ def main():
     run = sub.add_parser('run')
     run.add_argument('cases', type=Path, nargs='+')
     run.add_argument('--repeat', type=int, default=2)
+    run.add_argument('--baseline-ref', help='Run a committed agent from an isolated temporary copy with the same model/budget')
     run.add_argument('--compare-native', action='store_true', help='Ablate only structured aggregations; schema, ledger and budget are retained')
     run.add_argument('--model', default=os.getenv('OPENAI_DEFAULT_MODEL', DEFAULT_MODEL))
     run.add_argument('--max-turns', type=int, default=12)

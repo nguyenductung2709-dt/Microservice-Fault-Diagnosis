@@ -3,7 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evaluate import score
+from evaluate import score, baseline_agent
+from agent import source_snapshot
 from report import Claim, Diagnosis
 
 
@@ -54,3 +55,27 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue(result['incident_correct'])
         self.assertTrue(result['localization_correct'])
         self.assertFalse(result['mechanism_correct'])
+
+    def test_workload_control_uses_declared_healthy_expectation(self):
+        (self.root/'case/control/ground_truth.json').write_text(json.dumps({'scenario':'workload-mix','expected_classification':'healthy'}))
+        (self.root/'output/diagnosis.json').write_text(json.dumps({'classification':'healthy','claims':[]}))
+        result=score(self.run_info)
+        self.assertEqual(result['expected_classification'],'healthy')
+        self.assertTrue(result['incident_correct'])
+
+
+    def test_frozen_source_snapshot_excludes_credentials_and_test_fixtures(self):
+        snapshot=source_snapshot()
+        self.assertIn('agent.py',snapshot['files'])
+        self.assertIn('report.py',snapshot['files'])
+        self.assertNotIn('.env',snapshot['files'])
+        self.assertFalse(any(name.startswith('test_') for name in snapshot['files']))
+        self.assertEqual(snapshot['sha256'],source_snapshot()['sha256'])
+
+    def test_committed_baseline_is_loaded_without_switching_working_tree(self):
+        checkout=self.root/'baseline'
+        commit,files=baseline_agent('HEAD',checkout)
+        self.assertEqual(len(commit),40)
+        self.assertTrue((checkout/'agent/agent.py').is_file())
+        self.assertIn('agent/runtime.py',files)
+        self.assertNotIn('.env',files)

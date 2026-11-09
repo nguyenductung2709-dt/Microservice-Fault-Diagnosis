@@ -1,9 +1,10 @@
 # Hotel Reservation RCA
 
-A local testbed for diagnosing microservice latency. Three cases share the same
-five-location search workload: healthy, profile-cache churn, and a slow database
-path. The question is whether requests slow down because they make **more database
-reads** or because **individual reads become slower**.
+A local testbed for investigating microservice performance with read-only
+metrics, logs and trace tools. The agent chooses hypotheses and measurements;
+its report uses free-form causes with cited evidence. The original healthy,
+cache-churn and database-delay cases remain regression checks. CPU throttling
+and a workload-composition control provide cases outside that original pair.
 
 ## Start the testbed
 
@@ -16,7 +17,11 @@ python3 -B experiments/run.py run --all --quick
 ```
 
 Omit `--quick` for 120-second phases. Use `--scenario profile-cache-churn` or
-`--scenario profile-db-latency` to collect one case; `--repeat 3` collects repeats.
+`--scenario profile-db-latency` to collect one case; `--repeat 3` collects repeats. `--scenario frontend-cpu-throttle`
+changes a leased frontend CPU quota; `--scenario workload-mix` changes endpoint
+proportions while checking route-conditioned performance. `--baseline-seconds`
+and `--recovery-seconds` allow unequal phase lengths. The CPU case should use a
+request rate that the capped frontend can sustain (for example `--rps 20`).
 The shared setup uses a two-second profile-cache lifetime and a 20 ms response-chunk
 delay on the database connection. The latency fault temporarily raises that delay
 to 200 ms. These are local experiments; no bookings are created.
@@ -71,8 +76,9 @@ no series of its own. Duration comparisons normalize supplied `_sum`/`_count` na
 to the base histogram and reject filters on unobserved metric labels. Duration means divide aggregate duration sums by observation
 counts; log means group observations before averaging.
 
-Comparison `windows: []` selects equal early/middle/late slices of the supplied
-observation interval, without private fault timestamps. Explicit comparison windows
+Aggregation `windows: []` summarizes the whole observation interval. The agent
+chooses explicit intervals for comparisons; the tools assume no baseline or fault
+phase boundaries. Explicit comparison windows
 must cover at least one second; boundaries are rounded inward to millisecond precision,
 so microsecond incident timestamps work without querying outside the supplied window. Backend range semantics are
 `(start, end]`. Missing/nonfinite values stay `null`; they are not replaced by zero.
@@ -95,11 +101,10 @@ validation checks that query IDs exist and that observations/inferences have
 successful telemetry sources; it does not verify causal correctness. Claims are
 stored separately as observations, inferences, or limitations for review.
 
-`record_hypothesis` maintains a small working ledger in `hypotheses.json`. If the
-agent has not started one by turn five, the runtime requests that checkpoint.
-Hypothesis entries cannot independently support factual report claims. Identical
-successful queries reuse their original result and provenance; failures can be
-retried. Query caching lasts for one investigation.
+`record_hypothesis` optionally saves working state in `hypotheses.json`. The
+runtime leaves tool selection with the model until the final reporting turn.
+Identical successful queries reuse their original result and provenance; failures
+can be retried. Query caching lasts for one investigation.
 
 Dependency metrics come from the shared `StartDependency` wrapper, independent of
 trace sampling. `dependency_operation_duration_seconds` exports count/sum/buckets
@@ -109,19 +114,29 @@ match the incoming request counter used to calculate operations per request.
 Rebuild the image and collect fresh cases after adding these metrics; old windows
 cannot provide measurements that were never recorded.
 
-When inspected traces expose a dominant instrumented dependency, the runtime
-requests a comparison checkpoint. A degraded report identifies its exact operation
-and parent RPC scope, cites the comparison query, and selects two chronological,
-disjoint windows. Each needs at least five operations and ten parent requests.
-A claimed latency/work increase must agree with the measured ratio (a conservative
-1.5x consistency threshold, not a statistical significance test or a root-cause
-classifier). Missing or contradictory evidence triggers up to two measurement
-requests within the original turn budget. At budget exhaustion, the report keeps
-the degradation finding, marks the mechanism unresolved, and removes unsupported
-causal inferences. `checkpoints.json` records these decisions. The model still
-chooses the scope/windows and interprets the evidence; no fault labels enter this
-process. Measurements cannot distinguish database execution from network delay.
+`compare_dependency` is an optional measurement tool, useful for some hypotheses.
+The report has no fixed cause taxonomy or mandatory dependency scope. Qualitative
+causes can be supported by relevant logs and traces without dependency metrics.
 
+Numerical change/stability claims attach a `comparison` to that claim: query ID,
+quantity, source window labels or sample timestamps, and direction. Validation
+checks those assertions only. It supports numeric aggregates and single native
+series; dependency duration/work quantities require corresponding population
+measurements with adequate coverage. It checks chronology, missing data,
+truncation and declared numerical direction. There is no universal 1.5x rule.
+Unchanged assertions use an explicit relative tolerance. These checks establish
+arithmetic consistency, not materiality, causal truth, or semantic agreement
+between prose and the declared assertion.
+
+A failed assertion returns feedback within the existing turn budget; the agent
+can revise/remove it or select another query. At budget exhaustion, failed
+claims become limitations, supported observations remain, and the cause is left
+unresolved. `checkpoints.json` records these decisions. Successful validation of
+numerical claims does not validate unannotated or qualitative claims.
+
+Each run saves an `agent-source.json.gz` snapshot and hashes for the implementation
+and prompt. Evaluations freeze that same snapshot before launching cases and
+report source mismatches. This makes prompt/tool changes during evaluation visible.
 
 The default model is `gpt-5.4-mini`; override it with `--model` or
 `OPENAI_DEFAULT_MODEL`. Use `--reasoning-effort auto` for models that do not accept
@@ -149,6 +164,11 @@ hypothesis tracking, report validation and the turn budget remain the same.
   experiments/artifacts/examples/database-latency \
   --repeat 2 --compare-native --output experiments/artifacts/evaluations/comparison
 ```
+
+Use `--baseline-ref bd9a251` to compare against the committed guided workflow
+with the same model and turn budget. The evaluator copies the committed agent to
+a temporary directory and saves its source; it does not switch the working tree.
+`--compare-native` separately disables `aggregate_logs`/`aggregate_metrics` only.
 
 The evaluator launches separate agent processes and reads private ground truth
 only after they finish. `summary.json` reports completion, incident classification,
