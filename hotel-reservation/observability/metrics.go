@@ -23,8 +23,9 @@ import (
 
 // RequestMetrics records bounded-cardinality server request measurements.
 type RequestMetrics struct {
-	httpRequests metric.Int64Counter
-	grpcRequests metric.Int64Counter
+	httpRequests       metric.Int64Counter
+	grpcRequests       metric.Int64Counter
+	dependencyDuration metric.Float64Histogram
 }
 
 var activeRequestMetrics atomic.Pointer[RequestMetrics]
@@ -92,6 +93,11 @@ func newMetrics(res *resource.Resource) (*sdkmetric.MeterProvider, http.Handler,
 		return nil, nil, nil, err
 	}
 	if m.grpcRequests, err = meter.Int64Counter("rpc.server.call.count", metric.WithUnit("{call}"), metric.WithDescription("Number of completed gRPC server calls")); err != nil {
+		return nil, nil, nil, err
+	}
+	if m.dependencyDuration, err = meter.Float64Histogram("dependency.operation.duration",
+		metric.WithUnit("s"), metric.WithDescription("Completed dependency operation duration; count includes each attempted operation"),
+		metric.WithExplicitBucketBoundaries(.0001, .0005, .001, .005, .01, .025, .05, .1, .25, .5, 1, 5)); err != nil {
 		return nil, nil, nil, err
 	}
 	return provider, promhttp.HandlerFor(registry, promhttp.HandlerOpts{}), m, nil

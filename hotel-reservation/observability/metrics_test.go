@@ -2,10 +2,14 @@ package observability
 
 import (
 	"context"
+	"errors"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/prometheus/common/expfmt"
@@ -116,5 +120,75 @@ func TestRequestMetricsExportHTTPAndGRPC(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics output does not contain %q:\n%s", want, body)
 		}
+	}
+}
+
+// A sampling decision must not erase dependency counts. Repeated End calls must
+// not inflate work per request, and concurrent children keep the parent RPC scope.
+func TestDependencyMetricsAreUnsampledScopedAndCountEachOperationOnce(t *testing.T) {
+	provider, handler, metrics, err := newMetrics(resource.NewSchemaless(attribute.String("service.name", "profile")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	previousMetrics := activeRequestMetrics.Swap(metrics)
+	previousTracer := otel.GetTracerProvider()
+	tracer := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample()))
+	otel.SetTracerProvider(tracer)
+	t.Cleanup(func() {
+		activeRequestMetrics.Store(previousMetrics)
+		otel.SetTracerProvider(previousTracer)
+		_ = provider.Shutdown(context.Background())
+		_ = tracer.Shutdown(context.Background())
+	})
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), rpcMethodKey{}, "/profile.Profile/GetProfiles"))
+	cancel()
+	var workers sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		workers.Add(1)
+		go func(failed bool) {
+			defer workers.Done()
+			_, span := StartDependency(ctx, "mongo_profile", "mongodb", "mongodb-profile")
+			if span.IsRecording() {
+				t.Error("test span unexpectedly sampled")
+			}
+			if failed {
+				RecordError(span, errors.New("internal failure"))
+			}
+			span.End()
+			span.End()
+		}(i%2 == 0)
+	}
+	workers.Wait()
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest("GET", "/metrics", nil))
+	parser := expfmt.NewTextParser(model.UTF8Validation)
+	families, err := parser.TextToMetricFamilies(strings.NewReader(response.Body.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	family := families["dependency_operation_duration_seconds"]
+	if family == nil {
+		t.Fatal("dependency histogram missing")
+	}
+	counts := map[string]uint64{}
+	for _, sample := range family.Metric {
+		labels := map[string]string{}
+		for _, label := range sample.Label {
+			labels[label.GetName()] = label.GetValue()
+		}
+		if labels["dependency_operation"] != "mongo_profile" || labels["dependency_name"] != "mongodb-profile" ||
+			labels["parent_rpc_service"] != "profile.Profile" || labels["parent_rpc_method"] != "GetProfiles" {
+			t.Fatalf("wrong operation/request scope: %v", labels)
+		}
+		if _, leaked := labels["trace_id"]; leaked {
+			t.Fatal("unbounded trace identity in metric")
+		}
+		counts[labels["outcome"]] += sample.GetHistogram().GetSampleCount()
+		if sample.GetHistogram().GetSampleSum() < 0 {
+			t.Fatal("negative duration")
+		}
+	}
+	if counts["success"] != 10 || counts["error"] != 10 {
+		t.Fatalf("operation counts %v, want ten each", counts)
 	}
 }

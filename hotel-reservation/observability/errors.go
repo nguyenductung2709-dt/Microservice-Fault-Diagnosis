@@ -3,8 +3,13 @@ package observability
 import (
 	"context"
 	"errors"
+	"go.opentelemetry.io/otel/metric"
 	"net"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/bradfitz/gomemcache/memcache"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -88,7 +93,50 @@ func RecordError(span trace.Span, err error) {
 
 // StartDependency records safe dependency metadata without queries or payloads.
 func StartDependency(ctx context.Context, operation, system, address string) (context.Context, trace.Span) {
-	return otel.Tracer(Scope).Start(ctx, operation, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
+	ctx, span := otel.Tracer(Scope).Start(ctx, operation, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
 		attribute.String("db.system.name", system), attribute.String("server.address", address), attribute.String("dependency.name", address),
 	))
+	metrics := activeRequestMetrics.Load()
+	if metrics == nil {
+		return ctx, span
+	}
+	fullMethod, _ := ctx.Value(rpcMethodKey{}).(string)
+	service, method, _ := strings.Cut(strings.TrimPrefix(fullMethod, "/"), "/")
+	measured := &dependencySpan{Span: span, metrics: metrics, started: time.Now(), attrs: []attribute.KeyValue{
+		attribute.String("dependency.name", address), attribute.String("dependency.operation", operation),
+		attribute.String("db.system.name", system), attribute.String("parent.rpc.service", service),
+		attribute.String("parent.rpc.method", method),
+	}}
+	return trace.ContextWithSpan(ctx, measured), measured
+}
+
+// Record even unsampled spans. The metric measures all completed operations,
+// with the same parent RPC scope as the denominator request counter.
+type dependencySpan struct {
+	trace.Span
+	metrics *RequestMetrics
+	started time.Time
+	attrs   []attribute.KeyValue
+	failed  atomic.Bool
+	ended   sync.Once
+}
+
+func (s *dependencySpan) SetStatus(code otelcodes.Code, description string) {
+	if code == otelcodes.Error {
+		s.failed.Store(true)
+	}
+	s.Span.SetStatus(code, description)
+}
+
+func (s *dependencySpan) End(options ...trace.SpanEndOption) {
+	s.ended.Do(func() {
+		outcome := "success"
+		if s.failed.Load() {
+			outcome = "error"
+		}
+		attrs := append(append([]attribute.KeyValue{}, s.attrs...), attribute.String("outcome", outcome))
+		// Metrics must not depend on trace sampling or a canceled request context.
+		s.metrics.dependencyDuration.Record(context.Background(), time.Since(s.started).Seconds(), metric.WithAttributes(attrs...))
+		s.Span.End(options...)
+	})
 }
