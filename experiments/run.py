@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 from agent_input import prepare_agent_input
-from diagnostics import diagnostic_checks, profile_observations
+from diagnostics import diagnostic_checks, profile_observations, transfer_checks
 from faults import CACHE_CHURN_HELPER, Docker, Fault, SCENARIOS, write_json
 from telemetry import SERVICES, api, export
 
@@ -44,6 +44,7 @@ class Workload:
         self.phase = "warmup"
         self.hotel_paths = (HOTELS,)
         self.hotel_sequence = 0
+        self.hotel_weight = 5
         self.records = []
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
@@ -89,12 +90,15 @@ class Workload:
             self.save(record)
             self.slots.release()
 
+    def route_for(self, sequence):
+        return '/hotels' if (sequence * self.hotel_weight) % 10 < self.hotel_weight else '/restaurants'
+
     def loop(self):
         sequence, due = 0, time.monotonic()
         while not self.stop_event.is_set():
             if self.stop_event.wait(max(0, due - time.monotonic())):
                 break
-            route = "/hotels" if sequence % 2 == 0 else "/restaurants"
+            route = self.route_for(sequence)
             if self.slots.acquire(blocking=False):
                 self.pool.submit(self.request, route)
             else:
@@ -183,7 +187,7 @@ def assess(scenario, phases, records, series, logs, traces, missing):
                            for name in ("baseline", "incident", "recovery")} for route in routes}
     checks = {"baseline_healthy": stats["baseline"]["success_rate"] >= .95,
               "recovery_healthy": stats["recovery"]["success_rate"] >= .95,
-              "generator_kept_up": not any(row["error_type"] == "load_generator_saturated" for row in records),
+              "generator_kept_up": not any(row["error_type"] == "load_generator_saturated" for row in records if row["phase"] in ("baseline", "incident", "recovery")),
               "metrics_exported": bool(series), "logs_exported": bool(logs), "traces_exported": bool(traces),
               "trace_coverage": len(traces) / (len(traces) + len(missing)) >= .9 if traces or missing else False}
     def values(name, service, window="incident"):
@@ -199,7 +203,10 @@ def assess(scenario, phases, records, series, logs, traces, missing):
     if scenario == "healthy":
         checks["control_healthy"] = stats["incident"]["success_rate"] >= .95
     profile = None
-    if scenario != "healthy" and all(phase in phases for phase in ("baseline", "incident", "recovery")):
+    if scenario in ('frontend-cpu-throttle', 'workload-mix') and all(phase in phases for phase in ('baseline', 'incident', 'recovery')):
+        available = all(len(samples := values('up', service)) >= 2 and all(value == 1 for value in samples) for service in SERVICES)
+        checks.update(transfer_checks(scenario, phases, stats, route_stats, series, available))
+    elif scenario != "healthy" and all(phase in phases for phase in ("baseline", "incident", "recovery")):
         profile = profile_observations(phases, logs, traces)
         available = all(len(samples := values("up", service)) >= 2 and all(value == 1 for value in samples)
                         for service in SERVICES)
@@ -249,6 +256,8 @@ def run_case(docker, endpoints, scenario, args, lock):
     print(f"{scenario}: {case}", flush=True)
     def phase(name, duration, action=None):
         workload.phase = name
+        if SCENARIOS[scenario]['kind'] == 'traffic-mix':
+            workload.hotel_weight = 8 if name == 'incident' else 2
         phases[name] = {"start_unix_ns": time.time_ns()}
         print(f"  {utc()} {name} ({duration:g}s)", flush=True)
         try:
@@ -270,11 +279,11 @@ def run_case(docker, endpoints, scenario, args, lock):
         phase("warmup", args.warmup_seconds)
         if phase_stats(workload.records, "warmup")["success_rate"] < .95:
             raise RuntimeError("Warm-up failed; verify seed dates, demo credentials, and service health")
-        phase("baseline", args.phase_seconds)
+        phase("baseline", getattr(args, "baseline_seconds", None) if getattr(args, "baseline_seconds", None) is not None else args.phase_seconds)
         if phase_stats(workload.records, "baseline")["success_rate"] < .95:
             raise RuntimeError("Baseline is unhealthy; no fault was injected")
         phase("incident", args.phase_seconds, fault.apply)
-        phase("recovery", args.phase_seconds, fault.restore)
+        phase("recovery", getattr(args, "recovery_seconds", None) if getattr(args, "recovery_seconds", None) is not None else args.phase_seconds, fault.restore)
     except BaseException as failure:
         error = failure
     finally:
@@ -334,10 +343,12 @@ def main():
     run = commands.add_parser("run")
     selection = run.add_mutually_exclusive_group(required=True)
     selection.add_argument("--scenario", choices=SCENARIOS)
-    selection.add_argument("--all", action="store_true", help="Run all three cases")
+    selection.add_argument("--all", action="store_true", help="Run every scenario in the catalog")
     run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--quick", action="store_true", help="20-second phases for smoke validation")
     run.add_argument("--phase-seconds", type=float)
+    run.add_argument("--baseline-seconds", type=float, help="Override baseline duration to test unequal phase timing")
+    run.add_argument("--recovery-seconds", type=float, help="Override recovery duration")
     run.add_argument("--warmup-seconds", type=float)
     run.add_argument("--rps", type=float, default=60, help="Total requests/second (default: 60)")
     run.add_argument("--request-timeout", type=float, default=3)
@@ -363,6 +374,8 @@ def main():
         args.warmup_seconds = args.warmup_seconds if args.warmup_seconds is not None else (10 if args.quick else 20)
         if not all(math.isfinite(value) for value in (args.phase_seconds, args.warmup_seconds, args.rps, args.request_timeout, args.settle_seconds)) or args.phase_seconds < 20 or args.warmup_seconds < 5 or args.rps <= 0 or args.request_timeout <= 0 or args.repeat < 1 or args.settle_seconds < 0:
             raise RuntimeError("Use phases >=20s, warm-up >=5s, positive RPS/timeout/repetitions, and nonnegative settle time")
+        if any(value is not None and (not math.isfinite(value) or value < 20) for value in (args.baseline_seconds, args.recovery_seconds)):
+            raise RuntimeError('Baseline/recovery overrides must be finite and >=20s')
         args.output = args.output.resolve()
         endpoints = {name: docker.url(name, port) for name, port in
                      [("frontend", 5000), ("prometheus", 9090), ("loki", 3100), ("jaeger", 16686)]}

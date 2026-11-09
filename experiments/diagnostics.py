@@ -99,3 +99,37 @@ def diagnostic_checks(scenario, profile, http_by_route, available):
             before["cache_miss_fraction"] is not None and during["cache_miss_fraction"] is not None
             and during["cache_miss_fraction"] <= before["cache_miss_fraction"] + .2)
     return checks
+
+
+def transfer_checks(scenario, phases, stats, routes, series, available):
+    checks = {'incident_targets_available': available,
+              'routes_remain_successful': all(v.get('success_rate', 0) >= .95 for values in routes.values() for v in values.values())}
+    if scenario == 'workload-mix':
+        checks['route_samples_sufficient'] = all(v['requests'] >= 100 for values in routes.values() for v in values.values())
+        before = routes.get('/hotels', {}).get('baseline', {}).get('requests', 0) / max(1, stats['baseline']['requests'])
+        during = routes.get('/hotels', {}).get('incident', {}).get('requests', 0) / max(1, stats['incident']['requests'])
+        checks['traffic_composition_changed'] = during - before > .5
+        checks['no_route_latency_regression'] = all(
+            values['incident']['mean_ms'] <= values['baseline']['mean_ms'] * 1.3 + 2
+            for values in routes.values())
+        return checks
+
+    def samples(name, phase):
+        bounds = phases[phase]
+        return sorted((stamp, float(value)) for row in series
+                      if row['metric'].get('__name__') == name and row['metric'].get('service_name') == 'frontend'
+                      for stamp, value in row['values']
+                      if bounds['start_unix_ns']/1e9 <= stamp <= bounds['end_unix_ns']/1e9)
+
+    def rate(phase):
+        rows = samples('cgroup_cpu_throttled_seconds_total', phase)
+        return (rows[-1][1] - rows[0][1]) / (rows[-1][0] - rows[0][0]) if len(rows) >= 2 and rows[-1][0] > rows[0][0] else None
+
+    before, during, after = (rate(p) for p in ('baseline', 'incident', 'recovery'))
+    limits = samples('cgroup_cpu_limit_cores', 'incident')
+    checks['cpu_budget_observed'] = any(abs(value - .05) < .0001 for _, value in limits)
+    checks['cpu_throttling_increased'] = before is not None and during is not None and during > before + .01
+    checks['cpu_throttling_recovers'] = after is not None and during is not None and after < during * .5 + .01
+    checks['request_latency_increased'] = latency_increased(stats['baseline'], stats['incident'])
+    checks['request_latency_recovers'] = stats['recovery']['mean_ms'] <= stats['baseline']['mean_ms'] * 2 + 10
+    return checks

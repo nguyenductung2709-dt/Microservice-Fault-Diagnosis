@@ -3,6 +3,7 @@
 import gzip
 import json
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -73,6 +74,25 @@ SCENARIOS = {'healthy': {'title': 'Healthy control',
                                                'limitations': ['Application traces cannot distinguish '
                                                                'database execution time from delay on its '
                                                                'network path.']}}}
+
+
+# Transfer checks are added after freezing the agent. These definitions and
+# private journals are never inputs to its prompt or tools.
+SCENARIOS.update({
+    'frontend-cpu-throttle': {'title': 'Frontend CPU budget contention', 'kind': 'cpu-budget', 'target': 'frontend',
+        'expected_classification': 'degraded',
+        'expected_diagnosis': {'component': 'frontend', 'mechanism': 'cpu_throttling',
+            'conclusion': 'Frontend CPU throttling delays requests while dependency services remain available.',
+            'evidence_to_check': ['Frontend CPU limit/throttling changes align with request latency.',
+                                  'Compare caller-side waiting with downstream service behavior.'],
+            'limitations': ['CPU throttling does not establish why an operator chose a quota.']}},
+    'workload-mix': {'title': 'Workload composition control', 'kind': 'traffic-mix', 'target': None,
+        'expected_classification': 'healthy',
+        'expected_diagnosis': {'mechanism': 'workload_composition',
+            'conclusion': 'Traffic shifts between endpoints without a route-level performance regression.',
+            'evidence_to_check': ['Compare route proportions and route-conditioned latency, not just the aggregate mean.'],
+            'limitations': ['Healthy exercised routes do not establish health of all endpoints.']}}
+})
 
 
 CACHE_CHURN_HELPER = r'''
@@ -193,6 +213,13 @@ class Fault:
                     "import os,sys; print(os.path.lexists(sys.argv[1]))", str(POLICY_PATH))
                 if exists != "False":
                     raise RuntimeError("Database delay policy already exists; recover its experiment first")
+            if definition['kind'] == 'cpu-budget':
+                config = details['HostConfig']
+                if config.get('NanoCpus', 0):
+                    raise RuntimeError('CPU transfer case requires a frontend without a NanoCpus setting')
+                self.state.update(original_cpu_period=config.get('CpuPeriod', 0) or 100000,
+                                  original_cpu_quota=config.get('CpuQuota', 0) or -1,
+                                  applied_cpu_period=100000, applied_cpu_quota=5000)
             self.state["container_id"] = container
         write_json(self.journal, self.state)
 
@@ -201,7 +228,16 @@ class Fault:
         self.state["application_started"] = True
         write_json(self.journal, self.state)
         kind, container = self.state["kind"], self.state.get("container_id")
-        if kind == "db-latency":
+        if kind == 'cpu-budget':
+            # Start a detached lease before the resource mutation. A killed
+            # runner leaves both a recovery journal and a bounded expiry.
+            self.state['expires_unix'] = time.time() + self.state['duration'] + 60
+            write_json(self.journal, self.state)
+            subprocess.Popen([sys.executable, '-B', str(Path(__file__).with_name('cpu_lease.py')), str(self.journal.resolve())],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            self.docker.run('update', '--cpu-period', str(self.state['applied_cpu_period']),
+                            '--cpu-quota', str(self.state['applied_cpu_quota']), container)
+        elif kind == "db-latency":
             policy = {"token": self.state["token"], "delay_ms": 200,
                       "expires_unix": time.time() + self.state["duration"] + 60}
             self.docker.run("exec", container, "python3", "-c", INSTALL_DELAY_POLICY,
@@ -225,6 +261,20 @@ class Fault:
         if self.state["application_started"] and self.state.get("container_id"):
             container, kind = self.state["container_id"], self.state["kind"]
             details = self.docker.inspect(container)
+            if kind == 'cpu-budget':
+                config = details['HostConfig']
+                current = (config.get('CpuPeriod', 0) or 100000, config.get('CpuQuota', 0) or -1)
+                original = (self.state['original_cpu_period'], self.state['original_cpu_quota'])
+                applied = (self.state['applied_cpu_period'], self.state['applied_cpu_quota'])
+                if config.get('NanoCpus', 0) or current not in (original, applied):
+                    raise RuntimeError('CPU budget changed externally; refusing to overwrite it')
+                if current != original:
+                    # Zero-valued Docker updates can be a no-op; -1 explicitly
+                    # restores an unlimited CFS quota.
+                    self.docker.run('update', '--cpu-period', str(original[0]), '--cpu-quota', str(original[1]), container)
+                    restored = self.docker.inspect(container)['HostConfig']
+                    if (restored.get('CpuPeriod', 0) or 100000, restored.get('CpuQuota', 0) or -1) != original:
+                        raise RuntimeError('Original CPU budget was not restored')
             if kind == "db-latency":
                 if not details["State"]["Running"] or details["State"]["Paused"]:
                     raise RuntimeError("Start the database hop before recovering its delay policy")
