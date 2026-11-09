@@ -8,7 +8,7 @@ from incident import unix_ns
 
 Quantity = Literal['count', 'rate', 'gauge_mean', 'duration_per_request', 'duration_per_operation',
                    'duration_per_observation', 'duration_per_event', 'operations_per_request',
-                   'field_mean', 'field_sum', 'native_value', 'diagnostic_event']
+                   'field_mean', 'field_sum', 'quantile', 'fraction', 'native_value', 'diagnostic_event']
 
 
 def metric_units(metric, statistic):
@@ -63,6 +63,9 @@ def describe_evidence(name, arguments, data):
         population = [{'field': names.get(k,k), 'value': v} for k, v in data.get('scope', {}).items()]
         quantities = {'duration_per_operation_ms': 'duration_per_operation', 'operations_per_request': 'operations_per_request'}
         units = {'duration_per_operation_ms': 'milliseconds', 'operations_per_request': 'operations/request'}
+    elif name == 'compare_log_distribution':
+        entity = '/'.join((arguments['service'], arguments['event'] or '*', arguments['measure']))
+        quantities = {'mean':'field_mean','p95':'quantile','p99':'quantile','sample_count':'count','slow_count':'count','slow_fraction':'fraction','traffic_share':'fraction'}
     elif name == 'aggregate_logs':
         entity = '/'.join((data.get('service', arguments.get('service', '')), data.get('event', arguments.get('event', '')) or '*', data.get('measure', arguments.get('measure', '')) or 'entries'))
         quantities = {'value': {'count': 'count', 'sum': 'field_sum', 'mean': 'field_mean'}.get(data.get('statistic', arguments.get('statistic')), 'unknown')}
@@ -163,9 +166,9 @@ def selected_descriptor(source, row, field):
 class Comparison(BaseModel):
     measurement: MeasurementPlan | None = Field(default=None, description='Typed measurement contract. Required for numerical hypothesis assessments; copy the executed result evidence.fields metadata.')
     query_id: str
-    field: Literal['value', 'duration_per_operation_ms', 'operations_per_request'] = Field(
+    field: Literal['value', 'duration_per_operation_ms', 'operations_per_request', 'mean', 'p95', 'p99', 'sample_count', 'slow_count', 'slow_fraction', 'traffic_share'] = Field(
         description='Copy a key from the cited result comparison_fields. Most aggregates/summaries use value in their stated units. '
-                    'Only compare_dependency returns duration_per_operation_ms and operations_per_request. Do not rename a source field to match prose units.')
+                    'compare_dependency returns duration_per_operation_ms and operations_per_request; compare_log_distribution returns mean, p95, p99, sample_count, slow_count, slow_fraction, traffic_share. Do not rename a source field to match prose units.')
     baseline: str = Field(description='Window label or exact UTC sample timestamp from the cited result.')
     compared: str = Field(description='Later window label or exact UTC sample timestamp from the same result.')
     direction: Literal['increased', 'decreased', 'unchanged']
@@ -185,7 +188,7 @@ class Comparison(BaseModel):
         available = source.get('comparison_fields')
         if available and self.field not in available:
             return f'Field {self.field!r} is not returned by this query. Copy one of comparison_fields={available}; keep its native units and convert only the displayed prose.'
-        if self.field != 'value' and source.get('tool') != 'compare_dependency':
+        if self.field in ('duration_per_operation_ms', 'operations_per_request') and source.get('tool') != 'compare_dependency':
             return f'{self.field} requires population measurements of that quantity, not a trace sample or overall RPC duration.'
         if 'windows' in source:
             rows = source['windows']
@@ -200,8 +203,8 @@ class Comparison(BaseModel):
                 return 'Resolve the backend warnings before asserting this numerical comparison.'
             if before.get('group') != after.get('group'):
                 return 'Compare the same group across time; different groups do not establish a temporal change.'
-            if self.field != 'value' and not all(row.get('adequate_coverage') for row in (before, after)):
-                return 'This dependency comparison lacks sufficient operation/request coverage for the asserted quantity.'
+            if self.field not in ('value', 'sample_count', 'slow_count') and not all(row.get('adequate_coverage') for row in (before, after)):
+                return 'This comparison lacks sufficient population coverage for the asserted quantity.'
             values = [before.get(self.field), after.get(self.field)]
             if self.measurement:
                 problem = measurement_problem(self.measurement, selected_descriptor(source, before, self.field), self.field, [before, after])

@@ -66,6 +66,7 @@ The model starts with only the reported symptom and observation window from
 - `discover_schema`: inspect exact metric labels, log fields/events, trace operations, and dependency/parent-RPC scopes.
 - `aggregate_logs`: compare population counts, sums, or means across chosen time windows.
 - `aggregate_metrics`: compare counter increases/rates or weighted duration means.
+- `compare_log_distribution`: compare numeric log means, p95/p99, counts, and fractions above a fixed threshold. Optional `group_by` returns traffic shares and within-group latency over identical windows; combined means are count-weighted, and group quantiles are never averaged.
 - `summarize_timeseries`: inspect a selected metric across consecutive buckets, optionally grouped by observed labels.
 - `compare_dependency`: compare duration per operation and operations per incoming RPC over the same windows.
 
@@ -205,7 +206,7 @@ Use `--baseline-ref bd9a251` to compare against the committed guided workflow
 with the same model and turn budget. The evaluator copies the committed agent to
 a temporary directory and saves its source; it does not switch the working tree.
 `--compare-native` separately disables `aggregate_logs`, `aggregate_metrics`, and
-`summarize_timeseries`; dependency measurements remain available.
+`summarize_timeseries`, and `compare_log_distribution`; dependency measurements remain available.
 Use `--baseline-snapshot <evaluation>/frozen-agent.json.gz` instead of a Git
 reference to replay an exact saved implementation. The evaluator verifies its
 source hash. `--reasoning-effort` applies the same setting to both variants;

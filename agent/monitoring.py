@@ -63,6 +63,13 @@ TOOLS += [
                      "description": "Zero to two observed label names. [] combines all matching series."},
         **TIMES, "buckets": {"type": "integer", "minimum": 2, "maximum": 24},
         "group_limit": {"type": "integer", "minimum": 1, "maximum": 12}}),
+    tool("compare_log_distribution", "Compare mean, p95, p99, event counts and fraction above a fixed threshold in matching log populations across windows. "
+         "Prefer this for route-level latency and tail-frequency comparisons over native LogQL. Drops per-event labels to avoid series-limit errors. "
+         "Use group_by (e.g. http_route) to compare event counts, traffic shares and within-group latency over identical windows; empty group_by combines populations. Use discovered fields and comparable reference/affected windows. "
+         "A threshold is a measurement choice, not automatically a breached SLO.", {
+        "service":{"type":"string"}, "event":{"type":"string"}, "filters":FILTERS,
+        "measure":{"type":"string"}, "threshold":{"type":"number","minimum":0}, "windows":WINDOWS,
+        "group_by":{"type":"string","description":"Observed categorical field such as http_route; empty combines all matching events."}}),
     tool("compare_dependency", "Compare a chosen dependency operation when relevant to the current hypothesis. Measures duration per operation AND operations per incoming parent RPC across the SAME time windows using population metrics. "
          "Use scope_id returned by discover_schema(backend=dependencies); all service, dependency and parent RPC labels are resolved automatically. "
          "[] windows summarizes the whole observation window; choose explicit intervals to compare changes. The tool returns measurements, not a root-cause label.", {

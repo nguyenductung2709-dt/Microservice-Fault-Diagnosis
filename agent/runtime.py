@@ -166,7 +166,7 @@ class Investigation(RunHooks):
                                  reasoning=Reasoning(effort=reasoning_effort) if reasoning_effort != "auto" else None)
         agent = Agent(name="Telemetry investigator", instructions=self.instructions, model=model,
                       model_settings=settings, tools=[self.tool(definition) for definition in TOOLS
-                             if self.structured_queries or definition['name'] not in ('aggregate_logs', 'aggregate_metrics', 'summarize_timeseries')],
+                             if self.structured_queries or definition['name'] not in ('aggregate_logs', 'aggregate_metrics', 'summarize_timeseries', 'compare_log_distribution')],
                       output_type=Diagnosis, reset_tool_choice=False)
         prompt = self.monitoring.incident.prompt
         while len(self.usage) < self.max_turns:

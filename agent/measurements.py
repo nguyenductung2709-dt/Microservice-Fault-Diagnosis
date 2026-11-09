@@ -198,6 +198,95 @@ class Measurements(DependencyMeasurements):
         result.data['comparison_fields'] = {'value': {'units': result.data['units'], 'quantity': statistic + ' ' + (measure or 'matching entries')}}
         return result
 
+    def compare_log_distribution(self, service, event, filters, measure, threshold, windows, group_by=""):
+        """Aligned distributions and composition for an optional observed log dimension."""
+        if not math.isfinite(threshold) or threshold < 0:
+            raise ValueError('Use a finite nonnegative slow-value threshold in native units')
+        schema = getattr(self, '_log_schemas', {}).get(service) or self.discover_schema('logs', service)
+        known = {f['parsed_field'] for f in schema.data['json_fields']}
+        requested = {f['field'] for f in filters} | {measure} | ({'event'} if event else set()) | ({group_by} if group_by else set())
+        if requested - known:
+            raise ValueError(f'Unknown fields {sorted(requested-known)}; use log schema fields')
+        identifier(measure)
+        if group_by:
+            identifier(group_by)
+            if group_by == measure:
+                raise ValueError('Group by a categorical field, not the numeric measure')
+        selected = matchers([*filters, *([{'field':'event','value':event}] if event else [])])
+        base = '{job="hotel-reservation",service_name=' + json.dumps(service) + '} | json | __error__=""'
+        base += ''.join(f' | {field}={value}' for field,value in selected)
+        base += f' | {measure}>=0 | __error__=""'
+        keep = ', '.join(dict.fromkeys(['service_name', *([group_by] if group_by else [])]))
+        numeric = base + f' | keep {keep}, {measure} | unwrap {measure} | __error__=""'
+        grouping = f' by ({group_by})' if group_by else ' by ()'
+        rows, sources, group_ids = [], list(schema.sources), {}
+        for window in self._windows(windows):
+            duration = f"[{window['duration_ms']}ms]"
+            expressions = {
+                'sample_count': f'sum{grouping}(count_over_time({base} | keep {keep} {duration}))',
+                'slow_count': f'sum{grouping}(count_over_time({base} | {measure}>{threshold} | keep {keep} {duration}))',
+                'mean': f'avg_over_time({numeric} {duration}){grouping}',
+                'p95': f'quantile_over_time(0.95, {numeric} {duration}){grouping}',
+                'p99': f'quantile_over_time(0.99, {numeric} {duration}){grouping}',
+            }
+            values, warnings = {}, []
+            for field, query in expressions.items():
+                raw, source = self._fetch('loki','/loki/api/v1/query',{'query':query,'time':window['end_utc']})
+                sources.append(source)
+                if raw['data']['resultType'] != 'vector':
+                    raise ValueError('Expected numerical instant vectors')
+                values[field] = {}
+                for entry in raw['data']['result']:
+                    key = entry['metric'].get(group_by, '') if group_by else ''
+                    if key in values[field]:
+                        raise ValueError('Expected one aggregate per group')
+                    value = float(entry['value'][1])
+                    values[field][key] = value if math.isfinite(value) else None
+                    if not math.isfinite(value):
+                        warnings.append(f'Nonfinite {field} for group {key!r}; this result is unknown')
+                warnings.extend(raw.get('warnings', []))
+            keys = set().union(*(v.keys() for v in values.values()))
+            if not group_by:
+                keys.add('')
+            if len(set(group_ids) | keys) > 12:
+                raise ValueError('More than 12 observed groups; narrow filters or use a lower-cardinality dimension')
+            counts = values['sample_count']
+            total = sum(counts.values()) if counts and all(v is not None for v in counts.values()) else None
+            for key in sorted(keys):
+                group = group_ids.setdefault(key, f'g{len(group_ids)+1}')
+                selected_values = {field: entries.get(key) for field,entries in values.items()}
+                count = selected_values['sample_count']
+                if count and selected_values['slow_count'] is None and not warnings:
+                    selected_values['slow_count'] = 0.0
+                selected_values['slow_fraction'] = selected_values['slow_count']/count if count and selected_values['slow_count'] is not None else None
+                selected_values['traffic_share'] = count/total if count is not None and total else None
+                row = {**window, **selected_values, 'adequate_coverage':bool(count and count>=100 and not warnings), 'warnings':warnings}
+                if group_by:
+                    row.update(label=f"{group}.{window['label']}", group=group)
+                rows.append(row)
+            if group_by:
+                # Counts and weighted means compose; quantiles do not. Do not average p95/p99.
+                means = values['mean']
+                mean = sum(counts[k]*means[k] for k in counts)/total if total and all(means.get(k) is not None for k in counts) else None
+                slow = sum(values['slow_count'].get(k) or 0 for k in counts) if total and not warnings else None
+                rows.append({**window,'label':f"all.{window['label']}",'group':'all','sample_count':total,
+                    'mean':mean,'p95':None,'p99':None,'slow_count':slow,'slow_fraction':slow/total if total and slow is not None else None,
+                    'traffic_share':1.0 if total else None,'adequate_coverage':bool(total and total>=100 and not warnings),'warnings':warnings})
+        units = log_units(measure,'mean')
+        groups = ([{'id':'all','labels':{}}, *[{'id':v,'labels':{group_by:k}} for k,v in group_ids.items()]] if group_by else [])
+        return self._result({'service':service,'event':event,'filters':filters,'measure':measure,'threshold':threshold,'group_by':group_by,
+            'groups':groups,'windows':rows,'partial':False,'comparison_fields':{
+                **{f:{'units':units,'quantity':f} for f in ('mean','p95','p99')},
+                'sample_count':{'units':'events','quantity':'count'},'slow_count':{'units':'events','quantity':'count above threshold'},
+                'slow_fraction':{'units':'fraction','quantity':'fraction above threshold'},
+                'traffic_share':{'units':'fraction','quantity':'share of matched numeric events in this window'}},
+            'note':'Population of matching nonnegative numeric log values over (start,end]. Group IDs identify fixed populations across windows. '
+                   'traffic_share denominator includes ALL observed groups of the matched numeric population, not all system traffic. '
+                   'The all rows sum counts and compute the count-weighted mean; their p95/p99 are null because quantiles cannot be averaged. '
+                   'Compare population shares alongside within-group latency before attributing an aggregate change to slower execution. '
+                   'Missing groups/values remain unknown, not zero or health. An empty slow numerator is zero only with a positive measured denominator and no warnings. '
+                   '100 samples is a coverage floor, not significance. Threshold is a measurement choice, not an SLO. Trace examples alone do not establish a regression.'},sources)
+
     def _metric_query(self, metric, filters, statistic, group_by=()):
         if statistic == 'duration_mean' and metric.endswith(('_sum', '_count')):
             metric = metric.rsplit('_', 1)[0]
