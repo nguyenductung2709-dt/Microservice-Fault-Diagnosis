@@ -6,9 +6,9 @@ from unittest.mock import patch
 from agent import diagnose
 from monitoring import QueryResult
 from report import Comparison, Diagnosis
-from test_dependencies import evidence
-from test_agent import FakeModel, call, message
-import test_agent as harness
+from tests.agent.test_dependencies import evidence
+from tests.agent.test_agent import FakeModel, call, message
+from tests.agent import test_agent as harness
 
 
 CPU = {'tool': 'aggregate_metrics', 'status': 'ok', 'windows': [

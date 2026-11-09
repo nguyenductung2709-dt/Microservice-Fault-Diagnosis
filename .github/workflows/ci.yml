@@ -102,10 +102,10 @@ jobs:
           .venv/bin/python -m pip install -r agent/requirements.txt
       - name: Test monitoring tools and agent loop
         working-directory: .
-        run: .venv/bin/python -B -m unittest discover -s agent -p 'test_*.py' -v
+        run: .venv/bin/python -B -m unittest discover -s tests/agent -t . -p 'test_*.py' -v
       - name: Test experiment cleanup and telemetry export
         working-directory: .
-        run: .venv/bin/python -B -m unittest discover -s experiments -p 'test_*.py' -v
+        run: .venv/bin/python -B -m unittest discover -s tests/experiments -t . -p 'test_*.py' -v
 
   lint:
     name: Lint and static analysis
