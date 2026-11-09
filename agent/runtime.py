@@ -5,7 +5,6 @@ import copy
 import datetime
 import gzip
 import json
-import re
 import sys
 
 from agents import Agent, FunctionTool, ModelSettings, Runner, RunConfig, RunHooks, get_current_trace
@@ -18,7 +17,7 @@ from report import Diagnosis
 from pydantic import ValidationError
 
 
-class MissingMeasurement(Exception):
+class UnverifiedClaims(Exception):
     pass
 
 
@@ -40,13 +39,10 @@ class Investigation(RunHooks):
         self.hypotheses = {}
         self.structured_queries = structured_queries
         self.finalizing = False
-        self.hypothesis_prompted = False
         self.results = {}
         self.checkpoints = []
         self.measurement_feedback = ''
         self.measurement_retries = 0
-        self.dependency_candidates = []
-        self.comparison_prompted = False
 
     def record_hypothesis(self, hypothesis_id, explanation, status, supporting_queries, contradicting_queries, next_measurement):
         references = supporting_queries + contradicting_queries
@@ -106,8 +102,6 @@ class Investigation(RunHooks):
             with gzip.open(self.output / filename, 'wt', encoding='utf-8') as handle:
                 json.dump(receipt, handle, ensure_ascii=False, allow_nan=False)
             self.results[query_id] = {'tool': definition['name'], **visible}
-            if definition['name'] == 'get_trace' and status == 'ok':
-                self.observe_dependencies(data)
             self.queries[query_id] = {'tool': definition['name'], 'arguments': parameters,
                                       'status': status, 'file': filename, 'reused_query_id': reused}
             output = json.dumps(visible, ensure_ascii=False)
@@ -118,57 +112,18 @@ class Investigation(RunHooks):
         return FunctionTool(name=definition['name'], description=definition['description'],
                             params_json_schema=definition['parameters'], on_invoke_tool=invoke)
 
-    def observe_dependencies(self, data):
-        spans = data.get('spans', [])
-        longest = max((span['duration_ms'] for span in spans), default=0)
-        by_id = {span['span_id']: span for span in spans}
-        for span in spans:
-            tags = span.get('tags', {})
-            dependency = tags.get('dependency.name')
-            if 'db.system.name' not in tags:
-                continue
-            if not dependency or span['duration_ms'] < longest * .5:
-                continue
-            parent = next((by_id.get(ref['spanID']) for ref in span.get('parents', []) if by_id.get(ref['spanID'])), None)
-            if not parent or parent['service'] != span['service'] or '/' not in parent['operation']:
-                continue
-            full_method = parent['operation'].lstrip('/')
-            if not re.fullmatch(r'[A-Za-z0-9_.]+/[A-Za-z0-9_]+', full_method):
-                continue
-            service, method = full_method.rsplit('/', 1)
-            scope = dict(service=span['service'], dependency=dependency, operation=span['operation'],
-                         parent_rpc_service=service, parent_rpc_method=method)
-            if scope not in self.dependency_candidates:
-                self.dependency_candidates.append(scope)
-
     def prepare_input(self, call):
         turn = len(self.usage) + 1
         self.finalizing = turn == self.max_turns
-        # The filter runs before settings are resolved in the pinned SDK. Keep reset_tool_choice=False.
-        force_hypothesis = turn >= 5 and not self.finalizing and not self.hypotheses and not self.hypothesis_prompted
-        measured = any(r.get('tool') == 'compare_dependency' and r.get('status') == 'ok' for r in self.results.values())
-        force_comparison = (bool(self.dependency_candidates) or bool(self.measurement_feedback)) and not measured and not self.comparison_prompted and not self.finalizing
-        call.agent.model_settings.tool_choice = ('none' if self.finalizing else 'compare_dependency' if force_comparison
-                                                 else 'record_hypothesis' if force_hypothesis else 'auto')
-        if force_comparison:
-            self.comparison_prompted = True
-            force_hypothesis = False
-        if force_hypothesis:
-            self.hypothesis_prompted = True
+        call.agent.model_settings.tool_choice = 'none' if self.finalizing else 'auto'
         budget = (f'\nRuntime budget: model turn {turn}/{self.max_turns}. '
                   f'{max(0, self.max_turns - turn)} turns remain after this call. ')
         if self.finalizing:
-            budget += 'FINAL REPORT ONLY. Tools are disabled. Report the strongest supported conclusion, including inconclusive when necessary. Do not invent missing measurements.'
+            budget += 'FINAL REPORT ONLY. Tools are disabled. Report supported findings and uncertainty from the available evidence.'
         elif turn >= self.max_turns - 2:
-            budget += 'Prioritize one discriminating measurement or finalize; do not restart discovery.'
-        if force_comparison:
-            budget += ' Run the dependency evidence checkpoint now for the implicated operation: compare_dependency measures both time per operation and operations per incoming RPC. '
-        if self.dependency_candidates:
-            budget += '\nScopes observed in dominant dependency spans (candidates, not diagnoses): ' + json.dumps(self.dependency_candidates)
+            budget += 'Prioritize the remaining uncertainty or finalize.'
         if self.measurement_feedback:
-            budget += '\nMissing evidence from previous draft: ' + self.measurement_feedback
-        if force_hypothesis:
-            budget += ' Save competing testable hypotheses now, with existing query IDs and the next measurement that distinguishes them. This working state is not telemetry evidence.'
+            budget += '\nUnverified numerical claims in the previous draft: ' + self.measurement_feedback
         if self.hypotheses:
             budget += '\nSaved hypothesis ledger: ' + json.dumps(self.hypotheses)
         return ModelInputData(input=call.model_data.input, instructions=(call.model_data.instructions or '') + budget)
@@ -201,12 +156,12 @@ class Investigation(RunHooks):
             except ValidationError:
                 return  # Let the SDK handle malformed structured output.
             draft.validate_sources(self.queries)
-            problem = draft.measurement_problem(self.results)
-            if problem and self.max_turns - len(self.usage) >= 2 and self.measurement_retries < 2:
-                self.measurement_feedback = problem
+            problems = draft.claim_problems(self.results)
+            if problems and self.max_turns - len(self.usage) >= 2 and self.measurement_retries < 2:
+                self.measurement_feedback = json.dumps(problems)
                 self.measurement_retries += 1
-                self.checkpoints.append({'turn': len(self.usage), 'action': 'request_measurement', 'reason': problem})
-                raise MissingMeasurement(problem)
+                self.checkpoints.append({'turn': len(self.usage), 'action': 'request_claim_evidence', 'problems': problems})
+                raise UnverifiedClaims(self.measurement_feedback)
 
 
     async def run(self, model, max_output_tokens, reasoning_effort, tracing):
@@ -225,30 +180,25 @@ class Investigation(RunHooks):
                                           run_config=RunConfig(model_provider=OpenAIProvider(use_responses=True),
                                                                workflow_name="Hotel reservation RCA",
                                                                tracing_disabled=not tracing, call_model_input_filter=self.prepare_input))
-            except MissingMeasurement as error:
+            except UnverifiedClaims as error:
                 # Continue with the exact SDK input/output history, including tool
                 # call IDs and encrypted reasoning. The global turn budget remains.
-                prompt = [*self.transcript[1:], {'role': 'user', 'content': 'Evidence checkpoint: ' + str(error) +
-                          ' Use the remaining budget to measure this, then return a revised diagnosis. Do not restate an unsupported cause.'}]
+                prompt = [*self.transcript[1:], {'role': 'user', 'content': 'Claim evidence check: ' + str(error) +
+                          ' Correct or remove these claims, or obtain the missing evidence using tools you choose. Return a revised diagnosis within the remaining budget.'}]
                 continue
             self.transcript = [{"role": "system", "content": self.instructions}, *result.to_input_list()]
             if result.interruptions:
                 raise RuntimeError("Investigation paused without a final diagnosis")
             report = result.final_output
             if isinstance(report, Diagnosis):
-                problem = report.measurement_problem(self.results)
-                if problem:
-                    report.leave_unresolved(problem)
-                    self.checkpoints.append({'turn': len(self.usage), 'action': 'leave_unresolved', 'reason': problem})
-                elif report.classification == 'degraded':
-                    # The chosen and measured operation determines this display
-                    # field. Do not let it accidentally name the affected ingress.
-                    if report.localized_service != report.dependency_scope.service:
-                        self.checkpoints.append({'turn': len(self.usage), 'action': 'normalize_localized_service',
-                                                 'from': report.localized_service, 'to': report.dependency_scope.service})
-                        report.localized_service = report.dependency_scope.service
-                    self.checkpoints.append({'turn': len(self.usage), 'action': 'measurements_present',
-                                             'query_id': report.dependency_evidence_query_id, 'note': 'Numerical consistency only; causal explanation still needs review.'})
+                problems = report.claim_problems(self.results)
+                if problems:
+                    report.leave_claims_unverified(problems)
+                    self.checkpoints.append({'turn': len(self.usage), 'action': 'leave_claims_unverified', 'problems': problems})
+                else:
+                    self.checkpoints.append({'turn': len(self.usage), 'action': 'declared_comparisons_checked',
+                                             'count': sum(c.comparison is not None for c in report.claims),
+                                             'note': 'Checks only declared numerical assertions, not causal correctness or semantic agreement with prose.'})
             return report
         raise RuntimeError('No report within the shared investigation budget')
 

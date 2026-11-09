@@ -50,11 +50,11 @@ FILTERS = {"type": "array", "maxItems": 12, "items": {"type": "object", "propert
     "description": "Equality filters. For logs use parsed field names such as http_route; for metrics use exact observed label names. [] means no extra filters."}
 WINDOWS = {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {
     "label": {"type": "string"}, **TIMES}, "required": ["label", "start_utc", "end_utc"], "additionalProperties": False},
-    "description": "[] compares three equal early/middle/late slices of the supplied window. Or choose 1-6 windows each >= 1 second. Boundaries are rounded inward to backend millisecond precision."}
+    "description": "[] summarizes the whole observation window. Or choose 1-6 windows each >= 1 second. Boundaries are rounded inward to backend millisecond precision."}
 TOOLS += [
-    tool("compare_dependency", "Required causal evidence checkpoint for an implicated dependency. Measures duration per operation AND operations per incoming parent RPC across the SAME time windows using population metrics. "
+    tool("compare_dependency", "Compare a chosen dependency operation when relevant to the current hypothesis. Measures duration per operation AND operations per incoming parent RPC across the SAME time windows using population metrics. "
          "Scope must identify the exact service, dependency, operation and parent RPC from discover_schema(backend=dependencies) or request traces. "
-         "Use before claiming a dependency became slower or did more work. [] windows uses three equal public time slices. The tool returns measurements, not a root-cause label.", {
+         "[] windows summarizes the whole observation window; choose explicit intervals to compare changes. The tool returns measurements, not a root-cause label.", {
         "service": {"type": "string"}, "dependency": {"type": "string"}, "operation": {"type": "string"},
         "parent_rpc_service": {"type": "string"}, "parent_rpc_method": {"type": "string"}, "windows": WINDOWS}),
     tool("discover_schema", "Discover exact metric labels/values, indexed log labels versus parsed JSON fields and event examples, "
@@ -62,7 +62,7 @@ TOOLS += [
         "backend": {"type": "string", "enum": ["metrics", "logs", "traces", "dependencies"]},
         "service": {"type": "string"}, "metric": {"type": "string"}, **TIMES}),
     tool("aggregate_logs", "Reliable population count, numeric sum or weighted mean over chosen windows in Loki. "
-         "Prefer this over writing LogQL for comparisons. [] windows compares early/middle/late. "
+         "Prefer this over writing LogQL for comparisons. Choose explicit windows to compare changes; [] summarizes the whole observation window. "
          "Choose event/measure/filters from schema discovery. Fields like http_route go in filters, not stream selectors. "
          "mean of a count field measures work per event; mean duration_ms measures event latency. Units are those of the selected field.", {
         "service": {"type": "string"}, "event": {"type": "string", "description": "Exact event name or empty for all events."},
@@ -70,7 +70,7 @@ TOOLS += [
         "statistic": {"type": "string", "enum": ["count", "sum", "mean"]}, "windows": WINDOWS}),
     tool("aggregate_metrics", "Reliable counter increase, counter rate, or duration mean comparisons in Prometheus. "
          "duration_mean takes a histogram BASE name and computes sum increase / count increase in the metric's native duration units. "
-         "Use discovered labels and sufficiently long windows for at least two scrapes. [] windows uses equal early/middle/late slices.", {
+         "Use discovered labels and sufficiently long windows for at least two scrapes. [] windows summarizes the whole observation window.", {
         "metric": {"type": "string"}, "filters": FILTERS,
         "statistic": {"type": "string", "enum": ["counter_increase", "counter_rate", "duration_mean"]}, "windows": WINDOWS}),
 ]

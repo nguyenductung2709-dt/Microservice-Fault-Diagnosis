@@ -66,5 +66,5 @@ class DependencyMeasurements:
                              'note': 'All completed operation attempts, independent of trace sampling. Parent RPC and dependency counts '
                                      'share service/method/time filters; rates/increases are scrape-based estimates. Minimum coverage is '
                                      '5 operations and 10 parent requests per comparison window, not a statistical significance test. '
-                                     'Compare operation latency AND operations per request. Cache-hit traces with no database operation '
-                                     'cannot establish database read speed. Client operation duration includes database execution and network wait.'}, sources)
+                                     'Compare operation latency AND operations per request. Requests with no matching dependency operation '
+                                     'cannot establish duration per operation. Client operation duration includes database execution and network wait.'}, sources)

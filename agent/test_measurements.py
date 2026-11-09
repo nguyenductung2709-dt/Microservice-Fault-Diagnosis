@@ -10,6 +10,8 @@ from measurements import matchers
 
 
 START, END = '1970-01-01T00:00:00Z', '1970-01-01T00:01:00Z'
+WINDOWS = [dict(label=label, start_utc=f'1970-01-01T00:00:{start:02d}Z', end_utc=end)
+           for label, start, end in [('a', 0, '1970-01-01T00:00:20Z'), ('b', 20, '1970-01-01T00:00:40Z'), ('c', 40, END)]]
 
 
 def response(value):
@@ -61,7 +63,7 @@ class MeasurementTests(unittest.TestCase):
     def test_log_means_compare_all_three_windows_and_preserve_provenance(self):
         with patch('urllib.request.urlopen', side_effect=[response(vector(v)) for v in (4, 24, 5)]) as request:
             result = self.monitoring.aggregate_logs('frontend', 'request.done',
-                [{'field': 'http_route', 'value': '/hotels'}], 'duration_ms', 'mean', [])
+                [{'field': 'http_route', 'value': '/hotels'}], 'duration_ms', 'mean', WINDOWS)
         windows = result.data['windows']
         self.assertEqual([w['value'] for w in windows], [4, 24, 5])
         self.assertEqual(windows[1]['ratio_to_first'], 6)
@@ -77,7 +79,7 @@ class MeasurementTests(unittest.TestCase):
 
     def test_empty_or_nonfinite_values_are_unknown_not_zero(self):
         with patch('urllib.request.urlopen', side_effect=[response(vector(v)) for v in (None, 'NaN', 0)]):
-            result = self.monitoring.aggregate_logs('profile', '', [], 'duration_ms', 'mean', [])
+            result = self.monitoring.aggregate_logs('profile', '', [], 'duration_ms', 'mean', WINDOWS)
         self.assertEqual([r['value'] for r in result.data['windows']], [None, None, 0])
         self.assertIsNone(result.data['windows'][2]['ratio_to_first'])
 
@@ -123,7 +125,7 @@ class MeasurementTests(unittest.TestCase):
 
     def test_trace_operation_names_cannot_silently_be_used_as_log_events(self):
         with patch('urllib.request.urlopen') as request, self.assertRaisesRegex(ValueError, 'Observed events'):
-            self.monitoring.aggregate_logs('profile', 'HTTP GET /hotels', [], 'duration_ms', 'mean', [])
+            self.monitoring.aggregate_logs('profile', 'HTTP GET /hotels', [], 'duration_ms', 'mean', WINDOWS)
         request.assert_not_called()
 
 
@@ -139,3 +141,10 @@ class MeasurementTests(unittest.TestCase):
             self.monitoring.aggregate_metrics('duration_seconds', [{'field': 'service_name', 'value': 'profile'},
                                                                   {'field': 'http_route', 'value': '/hotels'}], 'duration_mean', [])
         request.assert_not_called()
+
+
+    def test_default_window_summarizes_whole_observation_without_assuming_incident_timing(self):
+        result = self.monitoring._windows([])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]['label'], 'observation')
+        self.assertEqual(result[0]['duration_ms'], 60000)

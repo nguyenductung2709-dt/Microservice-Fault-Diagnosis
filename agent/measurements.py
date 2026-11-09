@@ -107,15 +107,9 @@ class Measurements(DependencyMeasurements):
 
     def _windows(self, windows):
         if not windows:
-            lower, upper = unix_ns(self.incident.start_utc), unix_ns(self.incident.end_utc)
-            # Backend range durations have millisecond precision. Never expand the supplied window.
-            lower = ((lower + 999999) // 1000000) * 1000000
-            upper = (upper // 1000000) * 1000000
-            bounds = [lower + ((upper - lower) * i // 3 // 1000000) * 1000000 for i in range(4)]
-            windows = [{"label": label, "start_utc": utc(bounds[i]), "end_utc": utc(bounds[i + 1])}
-                       for i, label in enumerate(("early", "middle", "late"))]
+            windows = [{"label": "observation", "start_utc": self.incident.start_utc, "end_utc": self.incident.end_utc}]
         if not 1 <= len(windows) <= 6:
-            raise ValueError("Provide one to six windows, or [] for three equal time slices")
+            raise ValueError("Provide one to six windows, or [] to summarize the whole observation window")
         result = []
         for window in windows:
             lower, upper = self._window(window['start_utc'], window['end_utc'])
@@ -159,7 +153,7 @@ class Measurements(DependencyMeasurements):
         return self._result({"statistic": kind, "windows": rows, "partial": False,
                              "note": "Backend population aggregates over (start, end], not sampled logs/traces. "
                                      "null means no usable value, not zero or health. Counter increases/rates are extrapolated estimates. "
-                                     "Default early/middle/late windows are equal slices, not known fault phases."}, sources)
+                                     "Comparison windows are chosen by the caller; [] summarizes the full observation interval."}, sources)
 
     def aggregate_logs(self, service, event="", filters=None, measure="", statistic="count", windows=None):
         if not isinstance(service, str) or not service:

@@ -261,12 +261,11 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.query.call_count, 1)
 
 
-    def test_runtime_requests_a_hypothesis_checkpoint_before_budget_is_spent(self):
-        args = dict(hypothesis_id='', explanation='Compare dependency latency with work per request', status='testing',
-                    supporting_queries=['query:1'], contradicting_queries=[], next_measurement='Measure dependency work per request')
+    def test_runtime_keeps_tool_choice_with_model_before_final_turn(self):
+        args = dict(hypothesis_id='', explanation='Compare competing causes', status='testing',
+                    supporting_queries=['query:1'], contradicting_queries=[], next_measurement='Choose a distinguishing observation')
         client = FakeModel([call(), call(), call(), call(), call('record_hypothesis', **args),
                             message('Cause unresolved [query:1]')])
         diagnose(self.monitoring, self.output, model=client, tracing=False)
-        self.assertEqual(client.choices[4], 'record_hypothesis')
-        self.assertEqual(client.choices[5], 'auto')
+        self.assertEqual(client.choices, ['auto'] * 6)
         self.assertEqual(len(json.loads((self.output / 'hypotheses.json').read_text())), 1)
