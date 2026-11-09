@@ -192,7 +192,7 @@ class AgentInputTests(unittest.TestCase):
                 (bundle / name).write_bytes(original[name])
             prepare_agent_input(bundle, 0, 180_000_000_000, self.records(failed=True))
             self.assertEqual({path.name for path in bundle.iterdir()},
-                             {"prompt.md", "metrics.json", "logs.json", "traces.json"})
+                             {"prompt.md", "incident.json", "metrics.json", "logs.json", "traces.json"})
             for name, content in original.items():
                 self.assertEqual((bundle / name).read_bytes(), content)
             prompt = (bundle / "prompt.md").read_text()
@@ -200,6 +200,7 @@ class AgentInputTests(unittest.TestCase):
             self.assertIn("`/hotels` failed", prompt)
             for private in ("private-request-record", "baseline", "recovery", "ground_truth", "Docker", "profile-db-latency"):
                 self.assertNotIn(private, prompt)
+                self.assertNotIn(private, (bundle / "incident.json").read_text())
             self.assertEqual(list(Path(directory).iterdir()), [bundle])
 
     def test_prompts_allow_healthy_result_and_report_latency_without_naming_a_cause(self):
@@ -261,12 +262,12 @@ class RunnerTests(unittest.TestCase):
              patch("run.export", side_effect=export), contextlib.redirect_stdout(io.StringIO()):
             return run_case(FakeDocker(), {"frontend": "http://example.test"}, "healthy", args, io.StringIO())
 
-    def test_successful_run_has_six_files_and_consolidated_ground_truth(self):
+    def test_successful_run_has_seven_files_and_consolidated_ground_truth(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertTrue(self.execute(Path(directory), self.fake_export))
             case = next(Path(directory).iterdir())
             files = {str(path.relative_to(case)) for path in case.rglob("*") if path.is_file()}
-            self.assertEqual(files, {"agent_input/prompt.md", "agent_input/metrics.json", "agent_input/logs.json",
+            self.assertEqual(files, {"agent_input/prompt.md", "agent_input/incident.json", "agent_input/metrics.json", "agent_input/logs.json",
                                      "agent_input/traces.json", "control/ground_truth.json", "control/recovery.json"})
             truth = json.loads((case / "control" / "ground_truth.json").read_text())
             self.assertEqual(truth["status"], "completed")

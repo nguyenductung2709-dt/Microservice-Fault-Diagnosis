@@ -1,6 +1,7 @@
 """Prepare standalone investigation inputs without experiment bookkeeping."""
 
 import datetime
+import json
 import math
 from pathlib import Path
 
@@ -53,8 +54,8 @@ def investigation_prompt(start, end, records):
         f"Investigate application behavior around {reported} (approximate UTC time).\n\n"
         f"{report}\n\n"
         f"Available observations cover {timestamp(start)} through {timestamp(end)}. "
-        "Inspect `metrics.json`, `logs.json`, and `traces.json`. "
-        "Use the traces to establish service dependencies.\n\n"
+        "Query metrics, logs, and traces from the monitoring backends. "
+        "Use traces to establish service dependencies.\n\n"
         "Explain whether an incident is supported, the likely cause and affected services, "
         "and the evidence with timestamps, metric names, log events, or trace IDs. "
         "State your confidence, alternatives, and anything the evidence cannot establish. "
@@ -70,4 +71,8 @@ def prepare_agent_input(destination, start_ns, end_ns, records):
     # Use in-memory request observations; no private records or phase labels are exported.
     prompt = investigation_prompt(start_ns, end_ns, records)
     (destination / "prompt.md").write_text(prompt)
+    incident = {"symptom": prompt.split("\n\n")[1],
+                "start_utc": datetime.datetime.fromtimestamp(start_ns / 1e9, datetime.timezone.utc).isoformat(),
+                "end_utc": datetime.datetime.fromtimestamp(end_ns / 1e9, datetime.timezone.utc).isoformat()}
+    (destination / "incident.json").write_text(json.dumps(incident, indent=2) + "\n")
     return destination
