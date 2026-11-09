@@ -101,17 +101,23 @@ def diagnostic_checks(scenario, profile, http_by_route, available):
     return checks
 
 
+def control_checks(routes):
+    enough = bool(routes) and all(v.get('requests', 0) >= 100 for values in routes.values() for v in values.values())
+    return {'route_samples_sufficient': enough,
+            'no_route_latency_regression': enough and all(
+                values[phase]['mean_ms'] <= values['baseline']['mean_ms'] * 1.3 + 2
+                and not latency_increased(values['baseline'], values[phase])
+                for values in routes.values() for phase in ('incident', 'recovery'))}
+
+
 def transfer_checks(scenario, phases, stats, routes, series, available):
     checks = {'incident_targets_available': available,
               'routes_remain_successful': all(v.get('success_rate', 0) >= .95 for values in routes.values() for v in values.values())}
     if scenario == 'workload-mix':
-        checks['route_samples_sufficient'] = all(v['requests'] >= 100 for values in routes.values() for v in values.values())
+        checks.update(control_checks(routes))
         before = routes.get('/hotels', {}).get('baseline', {}).get('requests', 0) / max(1, stats['baseline']['requests'])
         during = routes.get('/hotels', {}).get('incident', {}).get('requests', 0) / max(1, stats['incident']['requests'])
         checks['traffic_composition_changed'] = during - before > .5
-        checks['no_route_latency_regression'] = all(
-            values['incident']['mean_ms'] <= values['baseline']['mean_ms'] * 1.3 + 2
-            for values in routes.values())
         return checks
 
     def samples(name, phase):
@@ -130,6 +136,10 @@ def transfer_checks(scenario, phases, stats, routes, series, available):
     checks['cpu_budget_observed'] = any(abs(value - .05) < .0001 for _, value in limits)
     checks['cpu_throttling_increased'] = before is not None and during is not None and during > before + .01
     checks['cpu_throttling_recovers'] = after is not None and during is not None and after < during * .5 + .01
-    checks['request_latency_increased'] = latency_increased(stats['baseline'], stats['incident'])
-    checks['request_latency_recovers'] = stats['recovery']['mean_ms'] <= stats['baseline']['mean_ms'] * 2 + 10
+    # The reported symptom is route-conditioned. Aggregate latency can hide a
+    # regression affecting just one route or a small fraction of its requests.
+    enough = bool(routes) and all(v.get('requests', 0) >= 100 for values in routes.values() for v in values.values())
+    checks['route_samples_sufficient'] = enough
+    checks['request_latency_increased'] = enough and any(latency_increased(v['baseline'], v['incident']) for v in routes.values())
+    checks['request_latency_recovers'] = enough and all(not latency_increased(v['baseline'], v['recovery']) for v in routes.values())
     return checks

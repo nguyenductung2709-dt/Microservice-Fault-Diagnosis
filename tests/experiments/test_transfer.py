@@ -8,7 +8,7 @@ from unittest.mock import patch
 from faults import Fault
 from run import Workload, assess
 from telemetry import SERVICES
-from diagnostics import transfer_checks
+from diagnostics import control_checks, transfer_checks
 import cpu_lease
 
 
@@ -77,11 +77,47 @@ class TransferTests(unittest.TestCase):
     def test_mix_validation_requires_stable_route_conditioned_performance(self):
         stats={p:{'requests':1000,'mean_ms':5} for p in ('baseline','incident','recovery')}
         routes={route:{p:{'requests':(100 if route=='/hotels' else 900) if p!='incident' else (900 if route=='/hotels' else 100),
-                            'mean_ms':5,'success_rate':1} for p in stats} for route in ('/hotels','/restaurants')}
+                            'mean_ms':5,'p95_ms':5,'p99_ms':10,'success_rate':1} for p in stats} for route in ('/hotels','/restaurants')}
         result=transfer_checks('workload-mix',{},stats,routes,[],True)
         self.assertTrue(all(result.values()))
         routes['/hotels']['incident']['mean_ms']=50
         self.assertFalse(transfer_checks('workload-mix',{},stats,routes,[],True)['no_route_latency_regression'])
+
+    def test_mix_control_rejects_tail_regression_even_when_mean_is_stable(self):
+        stats = {phase: {'requests': 1000} for phase in ('baseline', 'incident', 'recovery')}
+        routes = {route: {phase: {'requests': 200 if (route == '/hotels') == (phase != 'incident') else 800,
+                                  'mean_ms': 3, 'p95_ms': 5, 'p99_ms': 10, 'success_rate': 1}
+                          for phase in stats} for route in ('/hotels', '/restaurants')}
+        self.assertTrue(all(transfer_checks('workload-mix', {}, stats, routes, [], True).values()))
+        for phase in ('incident', 'recovery'):
+            changed = copy.deepcopy(routes)
+            changed['/hotels'][phase]['p99_ms'] = 40
+            self.assertFalse(transfer_checks('workload-mix', {}, stats, changed, [], True)['no_route_latency_regression'])
+
+    def test_healthy_control_also_requires_coverage_and_no_tail_regression(self):
+        routes = {'/a': {phase: {'requests': 200, 'mean_ms': 3, 'p95_ms': 5, 'p99_ms': 10}
+                          for phase in ('baseline', 'incident', 'recovery')}}
+        self.assertTrue(all(control_checks(routes).values()))
+        routes['/a']['incident']['p99_ms'] = 40
+        self.assertFalse(control_checks(routes)['no_route_latency_regression'])
+        routes['/a']['baseline']['requests'] = 2
+        self.assertFalse(control_checks(routes)['route_samples_sufficient'])
+        self.assertFalse(control_checks({})['no_route_latency_regression'])
+
+    def test_cpu_impact_uses_route_tails_when_the_aggregate_is_flat(self):
+        phases = {p: {'start_unix_ns': i * 20_000_000_000, 'end_unix_ns': (i + 1) * 20_000_000_000}
+                  for i, p in enumerate(('baseline', 'incident', 'recovery'))}
+        stats = {p: {'requests': 400, 'mean_ms': 5, 'p95_ms': 10, 'p99_ms': 15} for p in phases}
+        routes = {'/a': {p: {**v, 'success_rate': 1} for p, v in stats.items()}}
+        routes['/a']['incident']['p99_ms'] = 40
+        series = [
+            {'metric': {'__name__': 'cgroup_cpu_limit_cores', 'service_name': 'frontend'}, 'values': [[30, '.05']]},
+            {'metric': {'__name__': 'cgroup_cpu_throttled_seconds_total', 'service_name': 'frontend'},
+             'values': [[2, '0'], [18, '0'], [22, '.1'], [38, '5'], [42, '5'], [58, '5']]}]
+        checks = transfer_checks('frontend-cpu-throttle', phases, stats, routes, series, True)
+        self.assertTrue(all(checks.values()))
+        routes['/a']['recovery']['p99_ms'] = 40
+        self.assertFalse(transfer_checks('frontend-cpu-throttle', phases, stats, routes, series, True)['request_latency_recovers'])
 
 
     def test_warmup_saturation_is_excluded_but_observed_window_saturation_is_not(self):

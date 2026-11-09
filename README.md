@@ -66,6 +66,7 @@ The model starts with only the reported symptom and observation window from
 - `discover_schema`: inspect exact metric labels, log fields/events, trace operations, and dependency/parent-RPC scopes.
 - `aggregate_logs`: compare population counts, sums, or means across chosen time windows.
 - `aggregate_metrics`: compare counter increases/rates or weighted duration means.
+- `summarize_timeseries`: inspect a selected metric across consecutive buckets, optionally grouped by observed labels.
 - `compare_dependency`: compare duration per operation and operations per incoming RPC over the same windows.
 
 Schema discovery distinguishes indexed Loki labels from fields extracted with `| json`.
@@ -83,6 +84,13 @@ must cover at least one second; boundaries are rounded inward to millisecond pre
 so microsecond incident timestamps work without querying outside the supplied window. Backend range semantics are
 `(start, end]`. Missing/nonfinite values stay `null`; they are not replaced by zero.
 Empty metric/log queries or an empty trace service discover available names.
+`summarize_timeseries` returns 2-24 consecutive buckets and group labels, with
+counter increases/rates, weighted histogram duration means, or gauge means.
+Choose a resolution that includes at least two scrapes per counter bucket.
+Missing values stay unknown; result limits and backend warnings remain visible.
+Numerical comparisons must use windows from the same group. Histogram labels
+can differ from request-counter labels; use log queries when the requested
+dimension is unavailable on a metric. Buckets do not identify incident phases.
 Queries stay within the incident window; results have size limits and explicit
 partial-result indicators. Range functions can use history before evaluation times.
 Limited log and trace samples cannot establish population counts.
@@ -101,10 +109,27 @@ validation checks that query IDs exist and that observations/inferences have
 successful telemetry sources; it does not verify causal correctness. Claims are
 stored separately as observations, inferences, or limitations for review.
 
-`record_hypothesis` optionally saves working state in `hypotheses.json`. The
-runtime leaves tool selection with the model until the final reporting turn.
+The runtime exposes telemetry tools without mandatory hypothesis ledgers or
+per-query assessments. The agent can revise explanations and query freely until
+the final turn. Tool receipts retain evidence metadata distinguishing schema
+catalogs, sampled examples, and population measurements. Dependency discovery
+returns scope IDs; `compare_dependency` resolves an ID into exact labels and
+measures both operation duration and operations per incoming parent RPC.
+
+Numerical comparisons are checked when a report is returned. These checks verify
+source availability, fields, windows and arithmetic; they do not certify causal
+correctness. The agent must explain competing mechanisms and uncertainty in its
+report. No machine-validated causal-test certificate is required.
+
 Identical successful queries reuse their original result and provenance; failures
 can be retried. Query caching lasts for one investigation.
+
+Investigation guidance asks for population behavior over time and relevant
+request dimensions before deciding whether the symptom is supported. Healthy
+requires evidence of normal performance for that symptom; successful requests
+and isolated normal traces alone do not rule out latency incidents. Missing
+coverage or a missing reference should lead to inconclusive. These are model
+instructions, not an automatic semantic validator of the classification.
 
 Dependency metrics come from the shared `StartDependency` wrapper, independent of
 trace sampling. `dependency_operation_duration_seconds` exports count/sum/buckets
@@ -128,18 +153,29 @@ Unchanged assertions use an explicit relative tolerance. These checks establish
 arithmetic consistency, not materiality, causal truth, or semantic agreement
 between prose and the declared assertion.
 
+Numerical results expose `comparison_fields` with exact field names and native
+units. Copy these into claim comparisons; a displayed conversion to milliseconds
+does not rename a source field. Empty operation searches return exact available
+trace operation names, and empty local dependency catalogs expose other observed
+services. Dependency scopes are checked before population measurements.
+
 A failed assertion returns feedback within the existing turn budget; the agent
 can revise/remove it or select another query. At budget exhaustion, failed
 claims become limitations, supported observations remain, and the cause is left
 unresolved. `checkpoints.json` records these decisions. Successful validation of
 numerical claims does not validate unannotated or qualitative claims.
+Only the last model turn disables tools. There is no forced planning or draft
+turn. One numerical-repair response is allowed within the same total budget.
 
 Each run saves an `agent-source.json.gz` snapshot and hashes for the implementation
 and prompt. Evaluations freeze that same snapshot before launching cases and
 report source mismatches. This makes prompt/tool changes during evaluation visible.
 
-The default model is `gpt-5.4-mini`; override it with `--model` or
-`OPENAI_DEFAULT_MODEL`. Use `--reasoning-effort auto` for models that do not accept
+The default model is `gpt-6-luna`; override it with `--model` or
+`OPENAI_DEFAULT_MODEL`. Investigations use medium reasoning and at most 12 model
+turns, including numerical repair and the final report. `--max-turns` can
+reduce the budget to 2-12 turns; `--reasoning-effort` selects reasoning effort.
+Use `--reasoning-effort auto` for models that do not accept
 a reasoning setting. `--max-turns` limits SDK model turns. The final turn disables tools and asks for a
 report, including an inconclusive result when needed. Transport, validation, or
 model failures retain the audit without publishing a diagnosis. `--max-output-tokens` defaults to 8192 per
@@ -153,9 +189,9 @@ The model has no file or shell tool and cannot read private control files.
 
 ## Compare investigations
 
-Run repeated cases with the mini model. `--compare-native` disables only the
+Run repeated cases with the configured model. `--compare-native` disables only the
 structured aggregation helpers in the comparison group; schema discovery,
-hypothesis tracking, report validation and the turn budget remain the same.
+report validation and the turn budget remain the same.
 
 ```sh
 .venv/bin/python -B agent/evaluate.py run \
@@ -168,7 +204,12 @@ hypothesis tracking, report validation and the turn budget remain the same.
 Use `--baseline-ref bd9a251` to compare against the committed guided workflow
 with the same model and turn budget. The evaluator copies the committed agent to
 a temporary directory and saves its source; it does not switch the working tree.
-`--compare-native` separately disables `aggregate_logs`/`aggregate_metrics` only.
+`--compare-native` separately disables `aggregate_logs`, `aggregate_metrics`, and
+`summarize_timeseries`; dependency measurements remain available.
+Use `--baseline-snapshot <evaluation>/frozen-agent.json.gz` instead of a Git
+reference to replay an exact saved implementation. The evaluator verifies its
+source hash. `--reasoning-effort` applies the same setting to both variants;
+model, turn budget, and reasoning settings are retained in run metadata.
 
 The evaluator launches separate agent processes and reads private ground truth
 only after they finish. `summary.json` reports completion, incident classification,
@@ -183,6 +224,13 @@ values stay `null`, never a pass. Recompute with:
 .venv/bin/python -B agent/evaluate.py summarize experiments/artifacts/evaluations/comparison
 ```
 
+Healthy and workload-mix controls must also pass route-level coverage, mean and tail-latency checks
+during the changed mix and recovery. If a later dataset review finds an invalid
+case, save the reason and `passed: false` in `control/validation-audit.json`.
+The evaluator excludes it from accuracy denominators while preserving the
+original validation result, labels, and model reports. An audit cannot make an
+originally failed case eligible.
+
 Repeated historical windows measure run variability. Fresh cases with different
 fault strengths/timings are still needed to evaluate generalization.
 
@@ -191,11 +239,14 @@ fault strengths/timings are still needed to evaluate generalization.
 - `hotel-reservation/`: Go application, observability, and Docker configuration.
 - `experiments/`: workload, reversible faults, validation, and compressed export.
 - `agent/`: one Agents SDK agent, monitoring API tools, and query auditing.
+- `tests/agent/` and `tests/experiments/`: Python tests, separate from application code.
 
 ```sh
-.venv/bin/python -B -m unittest discover -s agent -p 'test_*.py'
-.venv/bin/python -B -m unittest discover -s experiments -p 'test_*.py'
+.venv/bin/python -B -m unittest discover -s tests -t .
 ```
+
+For one suite, use `-s tests/agent -t .` or `-s tests/experiments -t .`.
+Go package tests use the standard adjacent `_test.go` layout and run with `go test`.
 
 Go dependencies are vendored for reproducible builds. Application code is based
 on DeathStarBench; see [LICENSE](hotel-reservation/LICENSE).

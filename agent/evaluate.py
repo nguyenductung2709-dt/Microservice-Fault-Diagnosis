@@ -7,6 +7,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 import datetime
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ import random
 import subprocess
 import sys
 
-from agent import DEFAULT_MODEL, load_environment, source_snapshot
+from agent import DEFAULT_MODEL, DEFAULT_MAX_TURNS, DEFAULT_REASONING_EFFORT, load_environment, source_snapshot
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,13 @@ def score(run, review=None):
     report = json.loads((output / 'diagnosis.json').read_text()) if (output / 'diagnosis.json').exists() else None
     # Only the evaluator reads private control data, after the subprocess exits.
     truth = json.loads((Path(run['case']) / 'control/ground_truth.json').read_text())
+    # A later dataset audit can disqualify a case without rewriting the
+    # original telemetry, validation result, label, or model reports.
+    audit_path = Path(run['case']) / 'control/validation-audit.json'
+    validation_audit = json.loads(audit_path.read_text()) if audit_path.exists() else None
+    if validation_audit is not None and type(validation_audit.get('passed')) is not bool:
+        raise ValueError('Validation audit must declare passed as true or false')
+    original_validation = truth.get('validation', {}).get('passed')
     expected = truth.get('expected_classification', 'healthy' if truth['scenario'] == 'healthy' else 'degraded')
     supplied = (review or {}).get(run['id'], {})
     mechanism = supplied.get('mechanism_correct')
@@ -40,9 +48,11 @@ def score(run, review=None):
             raise ValueError('unsupported_claim_indices must contain valid zero-based claim indices, or null pending review')
     checkpoints = json.loads((output / 'checkpoints.json').read_text()) if (output / 'checkpoints.json').exists() else []
     return {**run, 'scenario': truth['scenario'],
-            'experiment_validation_passed': truth.get('validation', {}).get('passed'),
+            'experiment_validation_passed': False if validation_audit and not validation_audit['passed'] else original_validation,
+            'original_validation_passed': original_validation, 'validation_audit': validation_audit,
             'numerical_claims_checked': sum(c.get('count', 0) for c in checkpoints if c['action'] == 'declared_comparisons_checked'),
             'source_sha256': metadata.get('source_sha256'),
+            'model': metadata.get('model'), 'reasoning_effort': metadata.get('reasoning_effort'),
             'source_matches_frozen': metadata.get('source_sha256') == run['expected_source_sha256'] if run.get('expected_source_sha256') else None,
             'measurement_retries': sum(c['action'] in ('request_measurement', 'request_claim_evidence') for c in checkpoints), 'status': metadata.get('status', 'failed'), 'expected_classification': expected,
             'classification': report['classification'] if report else None,
@@ -108,20 +118,43 @@ def baseline_agent(ref, folder):
     return commit, files
 
 
+def snapshot_agent(path, folder):
+    with gzip.open(path, 'rt', encoding='utf-8') as handle:
+        snapshot = json.load(handle)
+    files = snapshot['files']
+    digest = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    if digest != snapshot.get('sha256') or 'agent.py' not in files:
+        raise ValueError('Baseline snapshot must contain agent.py and match its source SHA256')
+    for name, content in files.items():
+        candidate = Path(name)
+        if (candidate.name != name or candidate.suffix not in ('.py', '.txt')
+                or name.startswith('test_') or not isinstance(content, str)):
+            raise ValueError('Baseline snapshot may contain only flat Python source and requirements files')
+    for name, content in files.items():
+        target = folder / 'agent' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    return digest, {'agent/' + name: content for name, content in files.items()}
+
+
 def run_cases(args):
     args.output.mkdir(parents=True, exist_ok=False)
     frozen = source_snapshot()
     with gzip.open(args.output / 'frozen-agent.json.gz', 'wt', encoding='utf-8') as handle:
         json.dump(frozen, handle)
     with contextlib.ExitStack() as lifetime:
-        baseline_path, baseline_ref = None, None
-        if args.baseline_ref:
+        baseline_path, baseline_ref, baseline_sha = None, None, None
+        if args.baseline_ref or args.baseline_snapshot:
             baseline_path = Path(lifetime.enter_context(tempfile.TemporaryDirectory(prefix='rca-baseline-')))
-            baseline_ref, files = baseline_agent(args.baseline_ref, baseline_path)
+            if args.baseline_snapshot:
+                baseline_sha, files = snapshot_agent(args.baseline_snapshot, baseline_path)
+                baseline_ref = 'snapshot:' + baseline_sha
+            else:
+                baseline_ref, files = baseline_agent(args.baseline_ref, baseline_path)
             with gzip.open(args.output / 'baseline-agent.json.gz', 'wt', encoding='utf-8') as handle:
-                json.dump({'commit': baseline_ref, 'files': files}, handle)
+                json.dump({'revision': baseline_ref, 'source_sha256': baseline_sha, 'files': files}, handle)
         modes = ['structured'] + (['native'] if args.compare_native else []) + (['baseline'] if baseline_path else [])
-        jobs = [dict(expected_source_sha256=None if mode == 'baseline' else frozen['sha256'],
+        jobs = [dict(expected_source_sha256=baseline_sha if mode == 'baseline' else frozen['sha256'],
                      baseline_ref=baseline_ref if mode == 'baseline' else None,
                      id=f'{mode}-{case.name}-{repeat + 1}', case=str(case.resolve()), mode=mode,
                      output=str((args.output / f'{mode}-{case.name}-{repeat + 1}').resolve()))
@@ -133,7 +166,7 @@ def run_cases(args):
         def execute(job):
             script = baseline_path / 'agent/agent.py' if job['mode'] == 'baseline' else ROOT / 'agent/agent.py'
             command = [sys.executable, '-B', str(script), job['case'], '--model', args.model,
-                       '--max-turns', str(args.max_turns), '--output', job['output']]
+                       '--max-turns', str(args.max_turns), '--reasoning-effort', args.reasoning_effort, '--output', job['output']]
             if job['mode'] == 'native':
                 command.append('--native-queries')
             with (args.output / (job['id'] + '.log')).open('w') as log:
@@ -160,10 +193,14 @@ def main():
     run = sub.add_parser('run')
     run.add_argument('cases', type=Path, nargs='+')
     run.add_argument('--repeat', type=int, default=2)
-    run.add_argument('--baseline-ref', help='Run a committed agent from an isolated temporary copy with the same model/budget')
-    run.add_argument('--compare-native', action='store_true', help='Ablate only structured aggregations; schema, ledger and budget are retained')
+    baseline = run.add_mutually_exclusive_group()
+    baseline.add_argument('--baseline-ref', help='Run a committed agent from an isolated temporary copy with the same model/budget')
+    baseline.add_argument('--baseline-snapshot', type=Path, help='Replay a saved frozen-agent.json.gz with source hash verification')
+    run.add_argument('--compare-native', action='store_true', help='Ablate structured aggregations; schema tools, report validation and budget are retained')
     run.add_argument('--model', default=os.getenv('OPENAI_DEFAULT_MODEL', DEFAULT_MODEL))
-    run.add_argument('--max-turns', type=int, default=12)
+    run.add_argument('--max-turns', type=int, default=DEFAULT_MAX_TURNS)
+    run.add_argument('--reasoning-effort', choices=('auto', 'low', 'medium', 'high'), default=DEFAULT_REASONING_EFFORT,
+                     help='Apply the same reasoning setting to the candidate and committed baseline')
     run.add_argument('--workers', type=int, choices=(1, 2), default=2)
     run.add_argument('--seed', type=int, default=0)
     run.add_argument('--output', type=Path, required=True)
@@ -171,6 +208,8 @@ def main():
     summary.add_argument('output', type=Path)
     args = parser.parse_args()
     if args.command == 'run':
+        if not 2 <= args.max_turns <= DEFAULT_MAX_TURNS:
+            parser.error('Use 2-12 model turns')
         if not 1 <= args.repeat <= 5:
             parser.error('Use 1-5 repeats')
         run_cases(args)

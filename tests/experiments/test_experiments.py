@@ -236,8 +236,9 @@ class RunnerTests(unittest.TestCase):
     class StaticWorkload(Workload):
         def start(self):
             for phase in ("warmup", "baseline", "incident", "recovery"):
-                self.save({"route": "/hotels", "phase": phase, "started_unix_ns": 0,
-                           "status": 200, "valid_response": True, "duration_ms": 1, "error_type": ""})
+                for _ in range(100):
+                    self.save({"route": "/hotels", "phase": phase, "started_unix_ns": 0,
+                               "status": 200, "valid_response": True, "duration_ms": 1, "error_type": ""})
 
     def fake_export(self, _endpoints, _project, _start, _end, _requests, output, _settle):
         self.assertEqual(output.name, "agent_input")

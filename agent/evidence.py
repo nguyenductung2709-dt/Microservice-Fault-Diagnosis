@@ -242,4 +242,3 @@ class Comparison(BaseModel):
         if self.direction == 'unchanged' and abs(after - before) > self.relative_tolerance * abs(before):
             return f'The cited quantity changed beyond the declared tolerance ({before} -> {after}).'
         return None
-

@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 from agent_input import prepare_agent_input
-from diagnostics import diagnostic_checks, profile_observations, transfer_checks
+from diagnostics import control_checks, diagnostic_checks, profile_observations, transfer_checks
 from faults import CACHE_CHURN_HELPER, Docker, Fault, SCENARIOS, write_json
 from telemetry import SERVICES, api, export
 
@@ -202,6 +202,7 @@ def assess(scenario, phases, records, series, logs, traces, missing):
 
     if scenario == "healthy":
         checks["control_healthy"] = stats["incident"]["success_rate"] >= .95
+        checks.update(control_checks(route_stats))
     profile = None
     if scenario in ('frontend-cpu-throttle', 'workload-mix') and all(phase in phases for phase in ('baseline', 'incident', 'recovery')):
         available = all(len(samples := values('up', service)) >= 2 and all(value == 1 for value in samples) for service in SERVICES)

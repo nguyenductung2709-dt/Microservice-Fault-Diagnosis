@@ -1,9 +1,11 @@
 import json
+import gzip
+import hashlib
 from pathlib import Path
 import tempfile
 import unittest
 
-from evaluate import score, baseline_agent
+from evaluate import score, baseline_agent, snapshot_agent
 from agent import source_snapshot
 from report import Claim, Diagnosis
 
@@ -38,6 +40,21 @@ class EvaluationTests(unittest.TestCase):
         (self.root / 'output/diagnosis.json').unlink()
         result = score(self.run_info)
         self.assertFalse(result['incident_correct'])
+
+    def test_validation_audit_disqualifies_case_without_rewriting_original_validation(self):
+        path = self.root / 'case/control/ground_truth.json'
+        original = {'scenario': 'profile-cache-churn', 'validation': {'passed': True}}
+        path.write_text(json.dumps(original))
+        audit = self.root / 'case/control/validation-audit.json'
+        audit.write_text(json.dumps({'passed': False, 'reason': 'Control has a tail regression'}))
+        result = score(self.run_info)
+        self.assertFalse(result['experiment_validation_passed'])
+        self.assertTrue(result['original_validation_passed'])
+        self.assertEqual(json.loads(path.read_text()), original)
+        original['validation']['passed'] = False
+        path.write_text(json.dumps(original))
+        audit.write_text(json.dumps({'passed': True}))
+        self.assertFalse(score(self.run_info)['experiment_validation_passed'])
 
     def test_hypothesis_or_error_queries_cannot_establish_observations(self):
         report = Diagnosis(classification='inconclusive', summary='Unknown', mechanism='', confidence='low',
@@ -79,3 +96,25 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue((checkout/'agent/agent.py').is_file())
         self.assertIn('agent/runtime.py',files)
         self.assertNotIn('.env',files)
+
+    def test_saved_snapshot_replays_exact_sources_and_rejects_tampering_or_paths(self):
+        snapshot = source_snapshot()
+        path = self.root / 'frozen-agent.json.gz'
+        def save(value):
+            with gzip.open(path, 'wt') as handle:
+                json.dump(value, handle)
+        save(snapshot)
+        digest, files = snapshot_agent(path, self.root / 'replay')
+        self.assertEqual(digest, snapshot['sha256'])
+        self.assertEqual((self.root / 'replay/agent/runtime.py').read_text(), snapshot['files']['runtime.py'])
+        self.assertNotIn('.env', files)
+        snapshot['files']['agent.py'] += '\n# tampered'
+        save(snapshot)
+        with self.assertRaisesRegex(ValueError, 'SHA256'):
+            snapshot_agent(path, self.root / 'invalid')
+        snapshot['files']['../outside.py'] = 'invalid'
+        snapshot['sha256'] = hashlib.sha256(json.dumps(snapshot['files'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        save(snapshot)
+        with self.assertRaisesRegex(ValueError, 'flat'):
+            snapshot_agent(path, self.root / 'invalid')
+        self.assertFalse((self.root / 'invalid').exists())
