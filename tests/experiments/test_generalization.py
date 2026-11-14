@@ -114,7 +114,7 @@ class InjectionTests(unittest.TestCase):
             docker = Docker()
             fault = self.fault(directory, 'frontend-cpu-throttle-mild', docker)
             fault.apply()
-            self.assertEqual(docker.cpu['id-frontend'], (100000, 10000))
+            self.assertEqual(docker.cpu['id-frontend'], (100000, 8000))
             popen.assert_called_once()  # bounded lease starts before the mutation
             fault.restore()
             self.assertEqual(docker.cpu['id-frontend'], (100000, 0))
@@ -184,7 +184,7 @@ class ValidationTests(unittest.TestCase):
         self.assertFalse(transfer_checks('review-decoy-control', PHASES, stats, stable_routes(), [], True, None, decoy)['decoy_throttling_increased'])
 
     def test_mild_cpu_case_checks_its_own_budget(self):
-        series = [{'metric': {'__name__': 'cgroup_cpu_limit_cores', 'service_name': 'frontend'}, 'values': [[30, '.1']]},
+        series = [{'metric': {'__name__': 'cgroup_cpu_limit_cores', 'service_name': 'frontend'}, 'values': [[30, '.08']]},
                   counter('cgroup_cpu_throttled_seconds_total', [0, 5, 0], service_name='frontend')]
         stats = {p: {'requests': 800} for p in PHASES}
         routes = stable_routes(incident={'mean_ms': 20, 'p95_ms': 40})

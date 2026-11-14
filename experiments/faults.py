@@ -130,7 +130,7 @@ SCENARIOS.update({
     'profile-db-latency-mild': {**SCENARIOS['profile-db-latency'], 'title': 'Mild profile database path latency',
         'params': {'delay_ms': 60}, 'expected_classification': 'degraded'},
     'frontend-cpu-throttle-mild': {**SCENARIOS['frontend-cpu-throttle'], 'title': 'Mild frontend CPU budget contention',
-        'params': {'cpu_quota': 10000}, 'rps': 20},
+        'params': {'cpu_quota': 8000}, 'rps': 20},
 })
 SCENARIOS['profile-cache-churn']['params'] = {'memcached': 'memcached-profile'}
 
