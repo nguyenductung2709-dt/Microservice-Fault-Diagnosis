@@ -35,7 +35,11 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 	}
 	defer mongoClose()
 
-	memcClient := tune.NewMemCClient2(result["RateMemcAddress"])
+	memcAddress := result["RateMemcAddress"]
+	if value := os.Getenv("RATE_MEMC_ADDRESS"); value != "" {
+		memcAddress = value
+	}
+	memcClient := tune.NewMemCClient2(memcAddress)
 	log.Info().Str("event", "dependency.client.initialized").Str("dependency.name", "memcached-rate").Msg("Rate cache client initialized")
 
 	servPort, _ := strconv.Atoi(result["RatePort"])

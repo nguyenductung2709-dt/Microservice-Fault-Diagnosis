@@ -24,7 +24,29 @@ and `--recovery-seconds` allow unequal phase lengths. The CPU case should use a
 request rate that the capped frontend can sustain (for example `--rps 20`).
 The shared setup uses a two-second profile-cache lifetime and a 20 ms response-chunk
 delay on the database connection. The latency fault temporarily raises that delay
-to 200 ms. These are local experiments; no bookings are created.
+to 200 ms. Rate reaches its memcached through `rate-memc-hop`, a pass-through hop with
+no baseline delay. These are local experiments; no bookings are created.
+
+### Dev and held-out test scenarios
+
+Every fault is a latency degradation without errors or crashes: monitoring shows the
+symptom, but no single alert names the cause. `run.py list` shows each scenario's fixed split.
+
+| Split | Scenarios |
+|---|---|
+| dev | `healthy`, `workload-mix`, `profile-cache-churn`, `profile-db-latency`, `frontend-cpu-throttle`, `geo-cpu-throttle` |
+| test | `rate-cache-latency`, `rate-cache-churn`, `rate-cache-latency-decoy`, `review-decoy-control`, `profile-db-latency-mild`, `frontend-cpu-throttle-mild` |
+
+Tune prompts and tools on dev cases only. Freeze the agent before running it on test
+cases, and report test results without further tuning. Decoy scenarios throttle and load
+the off-path `review` service; `review-decoy-control` has no user-facing impact and
+expects a healthy classification. `--split test` collects every held-out scenario;
+combine it with different `--rps`, `--baseline-seconds` and `--recovery-seconds` values
+for timing variants.
+
+After pulling these changes, rebuild the image and recreate the stack so `rate` uses the hop:
+`docker compose --project-directory hotel-reservation build frontend` and then
+`docker compose --project-directory hotel-reservation up -d --no-build`.
 
 Runs go into `experiments/artifacts/`. Each contains compressed telemetry and an
 incident context in `agent_input/`, plus private ground truth, validation results,

@@ -55,6 +55,20 @@ services:
       - mongodb-profile
     restart: unless-stopped
 
+  rate-memc-hop:
+    image: deathstarbench/hotel-reservation:latest
+    entrypoint: ["python3", "/experiment-proxy.py"]
+    environment:
+      DATABASE_HOST: memcached-rate
+      DATABASE_PORT: "11211"
+      LISTEN_PORT: "11211"
+      RESPONSE_DELAY_MS: "0"
+    volumes:
+      - ../experiments/database_proxy.py:/experiment-proxy.py:ro
+    depends_on:
+      - memcached-rate
+    restart: unless-stopped
+
   profile:
     configs:
       - source: server_config
@@ -147,6 +161,7 @@ services:
       - source: server_config
         target: /config.json
     environment:
+      - RATE_MEMC_ADDRESS=rate-memc-hop:11211
       - TLS
       - GC
       - OTEL_TRACES_SAMPLER=${OTEL_TRACES_SAMPLER:-parentbased_traceidratio}
@@ -162,6 +177,7 @@ services:
     entrypoint: rate
     stop_grace_period: 30s
     depends_on:
+      - rate-memc-hop
       - mongodb-rate
       - memcached-rate
       - consul

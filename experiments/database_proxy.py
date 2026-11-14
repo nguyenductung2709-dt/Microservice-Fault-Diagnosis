@@ -1,6 +1,6 @@
 """A fixed-latency TCP hop for the local diagnostic testbed.
 
-Delay only database response chunks; never inspect or log application payloads.
+Delay only dependency response chunks; never inspect or log application payloads.
 The baseline delay is shared; a bounded, owned policy can temporarily increase it.
 """
 
@@ -26,11 +26,12 @@ def effective_delay(default):
     return default
 
 
-async def forward(reader, writer, delay=0):
+async def forward(reader, writer, delay=None):
+    """Forward bytes; when delay is not None, apply the current policy or that default."""
     try:
         while data := await reader.read(65536):
-            if delay:
-                await asyncio.sleep(effective_delay(delay))
+            if delay is not None and (current := effective_delay(delay)):
+                await asyncio.sleep(current)
             writer.write(data)
             await writer.drain()
         if writer.can_write_eof():
@@ -69,8 +70,9 @@ async def main():
     delay = float(os.getenv("RESPONSE_DELAY_MS", "20")) / 1000
     if not 0 <= delay <= 1:
         raise ValueError("RESPONSE_DELAY_MS must be between 0 and 1000")
-    server = await asyncio.start_server(lambda r, w: connection(r, w, host, port, delay), "0.0.0.0", 27017)
-    print(f"Database TCP hop listening on 27017; response-chunk delay={delay * 1000:g}ms", flush=True)
+    listen = int(os.getenv("LISTEN_PORT", "27017"))
+    server = await asyncio.start_server(lambda r, w: connection(r, w, host, port, delay), "0.0.0.0", listen)
+    print(f"TCP hop to {host}:{port} listening on {listen}; response-chunk delay={delay * 1000:g}ms", flush=True)
     async with server:
         await server.serve_forever()
 

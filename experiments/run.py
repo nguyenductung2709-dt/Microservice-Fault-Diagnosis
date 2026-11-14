@@ -204,10 +204,13 @@ def assess(scenario, phases, records, series, logs, traces, missing):
         checks["control_healthy"] = stats["incident"]["success_rate"] >= .95
         checks.update(control_checks(route_stats))
     profile = None
-    if scenario in ('frontend-cpu-throttle', 'workload-mix') and all(phase in phases for phase in ('baseline', 'incident', 'recovery')):
+    definition = SCENARIOS[scenario]
+    profile_case = definition['target'] in ('profile', 'profile-db-hop')
+    if scenario != 'healthy' and not profile_case and all(phase in phases for phase in ('baseline', 'incident', 'recovery')):
         available = all(len(samples := values('up', service)) >= 2 and all(value == 1 for value in samples) for service in SERVICES)
-        checks.update(transfer_checks(scenario, phases, stats, route_stats, series, available))
-    elif scenario != "healthy" and all(phase in phases for phase in ("baseline", "incident", "recovery")):
+        checks.update(transfer_checks(scenario, phases, stats, route_stats, series, available,
+                                      definition.get('params'), definition.get('decoy')))
+    elif profile_case and all(phase in phases for phase in ("baseline", "incident", "recovery")):
         profile = profile_observations(phases, logs, traces)
         available = all(len(samples := values("up", service)) >= 2 and all(value == 1 for value in samples)
                         for service in SERVICES)
@@ -234,6 +237,13 @@ def check_testbed(docker, endpoints):
     hop_environment = dict(entry.split("=", 1) for entry in hop["Config"].get("Env", []) if "=" in entry)
     if not hop["State"]["Running"] or hop_environment.get("RESPONSE_DELAY_MS") != "20":
         raise RuntimeError("Diagnostic cases require the running shared 20ms database hop")
+    rate = docker.inspect(docker.container("rate"))
+    rate_environment = dict(entry.split("=", 1) for entry in rate["Config"].get("Env", []) if "=" in entry)
+    rate_hop = docker.inspect(docker.container("rate-memc-hop"))
+    rate_hop_environment = dict(entry.split("=", 1) for entry in rate_hop["Config"].get("Env", []) if "=" in entry)
+    if (rate_environment.get("RATE_MEMC_ADDRESS") != "rate-memc-hop:11211" or not rate_hop["State"]["Running"]
+            or rate_hop_environment.get("RESPONSE_DELAY_MS") != "0"):
+        raise RuntimeError("Cases require the rebuilt rate service behind the running rate-memc-hop in docker-compose.yml")
     print("Checking diagnostic testbed request readiness...", flush=True)
     wait_for_requests(endpoints["frontend"])
 
@@ -345,6 +355,7 @@ def main():
     selection = run.add_mutually_exclusive_group(required=True)
     selection.add_argument("--scenario", choices=SCENARIOS)
     selection.add_argument("--all", action="store_true", help="Run every scenario in the catalog")
+    selection.add_argument("--split", choices=("dev", "test"), help="Run every scenario in one fixed split")
     run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--quick", action="store_true", help="20-second phases for smoke validation")
     run.add_argument("--phase-seconds", type=float)
@@ -360,7 +371,7 @@ def main():
     args = parser.parse_args()
     if args.command == "list":
         for name, definition in SCENARIOS.items():
-            print(f"{name:27} {definition['title']}")
+            print(f"{name:27} {definition['split']:5} {definition['title']}")
         return 0
     docker = Docker(APP_ROOT, args.project)
     with project_lock(docker.project, recovering=args.command == "recover") as lock:
@@ -382,7 +393,9 @@ def main():
                      [("frontend", 5000), ("prometheus", 9090), ("loki", 3100), ("jaeger", 16686)]}
         success = True
         for _ in range(args.repeat):
-            for scenario in (SCENARIOS if args.all else [args.scenario]):
+            selected = (list(SCENARIOS) if args.all else [n for n, d in SCENARIOS.items() if d['split'] == args.split]
+                        if args.split else [args.scenario])
+            for scenario in selected:
                 success = run_case(docker, endpoints, scenario, args, lock) and success
         return 0 if success else 1
 

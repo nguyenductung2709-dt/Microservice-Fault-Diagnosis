@@ -110,36 +110,96 @@ def control_checks(routes):
                 for values in routes.values() for phase in ('incident', 'recovery'))}
 
 
-def transfer_checks(scenario, phases, stats, routes, series, available):
-    checks = {'incident_targets_available': available,
-              'routes_remain_successful': all(v.get('success_rate', 0) >= .95 for values in routes.values() for v in values.values())}
-    if scenario == 'workload-mix':
-        checks.update(control_checks(routes))
-        before = routes.get('/hotels', {}).get('baseline', {}).get('requests', 0) / max(1, stats['baseline']['requests'])
-        during = routes.get('/hotels', {}).get('incident', {}).get('requests', 0) / max(1, stats['incident']['requests'])
-        checks['traffic_composition_changed'] = during - before > .5
-        return checks
+def phase_samples(series, phases, phase, name, **labels):
+    """Samples per matching series inside one phase; labels must match exactly."""
+    bounds = phases[phase]
+    rows = []
+    for row in series:
+        metric = row['metric']
+        if metric.get('__name__') != name or any(metric.get(k) != v for k, v in labels.items()):
+            continue
+        values = sorted((stamp, float(value)) for stamp, value in row['values']
+                        if bounds['start_unix_ns'] / 1e9 <= stamp <= bounds['end_unix_ns'] / 1e9)
+        if values:
+            rows.append(values)
+    return rows
 
-    def samples(name, phase):
-        bounds = phases[phase]
-        return sorted((stamp, float(value)) for row in series
-                      if row['metric'].get('__name__') == name and row['metric'].get('service_name') == 'frontend'
-                      for stamp, value in row['values']
-                      if bounds['start_unix_ns']/1e9 <= stamp <= bounds['end_unix_ns']/1e9)
 
-    def rate(phase):
-        rows = samples('cgroup_cpu_throttled_seconds_total', phase)
-        return (rows[-1][1] - rows[0][1]) / (rows[-1][0] - rows[0][0]) if len(rows) >= 2 and rows[-1][0] > rows[0][0] else None
+def counter_increase(series, phases, phase, name, **labels):
+    """Summed counter increase across matching series; a series absent in the phase adds nothing."""
+    return sum(values[-1][1] - values[0][1] for values in phase_samples(series, phases, phase, name, **labels) if len(values) >= 2)
 
-    before, during, after = (rate(p) for p in ('baseline', 'incident', 'recovery'))
-    limits = samples('cgroup_cpu_limit_cores', 'incident')
-    checks['cpu_budget_observed'] = any(abs(value - .05) < .0001 for _, value in limits)
-    checks['cpu_throttling_increased'] = before is not None and during is not None and during > before + .01
-    checks['cpu_throttling_recovers'] = after is not None and during is not None and after < during * .5 + .01
+
+def counter_rate(series, phases, phase, name, **labels):
+    rows = [values for values in phase_samples(series, phases, phase, name, **labels) if len(values) >= 2 and values[-1][0] > values[0][0]]
+    return sum((v[-1][1] - v[0][1]) / (v[-1][0] - v[0][0]) for v in rows) if rows else None
+
+
+def duration_mean_ms(series, phases, phase, base, **labels):
+    count = counter_increase(series, phases, phase, base + '_count', **labels)
+    return counter_increase(series, phases, phase, base + '_sum', **labels) / count * 1000 if count else None
+
+
+def route_latency_checks(routes):
     # The reported symptom is route-conditioned. Aggregate latency can hide a
     # regression affecting just one route or a small fraction of its requests.
     enough = bool(routes) and all(v.get('requests', 0) >= 100 for values in routes.values() for v in values.values())
-    checks['route_samples_sufficient'] = enough
-    checks['request_latency_increased'] = enough and any(latency_increased(v['baseline'], v['incident']) for v in routes.values())
-    checks['request_latency_recovers'] = enough and all(not latency_increased(v['baseline'], v['recovery']) for v in routes.values())
+    return {'route_samples_sufficient': enough,
+            'request_latency_increased': enough and any(latency_increased(v['baseline'], v['incident']) for v in routes.values()),
+            'request_latency_recovers': enough and all(not latency_increased(v['baseline'], v['recovery']) for v in routes.values())}
+
+
+def cpu_checks(series, phases, service, cores, prefix='cpu'):
+    before, during, after = (counter_rate(series, phases, p, 'cgroup_cpu_throttled_seconds_total', service_name=service)
+                             for p in ('baseline', 'incident', 'recovery'))
+    limits = [value for values in phase_samples(series, phases, 'incident', 'cgroup_cpu_limit_cores', service_name=service)
+              for _, value in values]
+    return {prefix + '_budget_observed': any(abs(value - cores) < .0001 for value in limits),
+            prefix + '_throttling_increased': before is not None and during is not None and during > before + .01,
+            prefix + '_throttling_recovers': after is not None and during is not None and after < during * .5 + .01}
+
+
+def rate_dependency_checks(scenario, phases, series):
+    def mean(phase):
+        return duration_mean_ms(series, phases, phase, 'dependency_operation_duration_seconds',
+                                service_name='rate', dependency_operation='memcached_get_multi_rate')
+
+    def reads_per_call(phase):
+        calls = counter_increase(series, phases, phase, 'rpc_server_call_duration_seconds_count', service_name='rate')
+        reads = counter_increase(series, phases, phase, 'dependency_operation_duration_seconds_count',
+                                 service_name='rate', dependency_operation='mongo_rate')
+        return reads / calls if calls else None
+
+    before, during, after = (reads_per_call(p) for p in ('baseline', 'incident', 'recovery'))
+    database = {'rate_database_reads_measured': None not in (before, during, after)}
+    if scenario == 'rate-cache-churn':
+        database['rate_database_work_amplified'] = during is not None and before is not None and during > before + .3
+        database['rate_database_work_recovers'] = after is not None and during is not None and after < during * .5
+        return database
+    cache = (mean('baseline'), mean('incident'), mean('recovery'))
+    return {**database,
+            'rate_cache_reads_slower': None not in cache[:2] and cache[1] > cache[0] * 1.5 and cache[1] - cache[0] > 10,
+            'rate_cache_reads_recover': None not in cache and cache[2] < cache[1] * .5,
+            'no_rate_database_amplification': during is not None and before is not None and during <= before + .1}
+
+
+def transfer_checks(scenario, phases, stats, routes, series, available, params=None, decoy=None):
+    params = params or {}
+    checks = {'incident_targets_available': available,
+              'routes_remain_successful': all(v.get('success_rate', 0) >= .95 for values in routes.values() for v in values.values())}
+    if decoy:
+        checks.update(cpu_checks(series, phases, decoy['target'], decoy['cpu_quota'] / 100000, 'decoy'))
+    if scenario in ('workload-mix', 'review-decoy-control'):
+        checks.update(control_checks(routes))
+        if scenario == 'workload-mix':
+            before = routes.get('/hotels', {}).get('baseline', {}).get('requests', 0) / max(1, stats['baseline']['requests'])
+            during = routes.get('/hotels', {}).get('incident', {}).get('requests', 0) / max(1, stats['incident']['requests'])
+            checks['traffic_composition_changed'] = during - before > .5
+        return checks
+    if scenario.startswith('rate-'):
+        checks.update(rate_dependency_checks(scenario, phases, series))
+    else:
+        service = 'geo' if scenario == 'geo-cpu-throttle' else 'frontend'
+        checks.update(cpu_checks(series, phases, service, params.get('cpu_quota', 5000) / 100000))
+    checks.update(route_latency_checks(routes))
     return checks
