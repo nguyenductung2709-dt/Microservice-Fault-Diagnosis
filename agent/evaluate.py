@@ -16,12 +16,30 @@ import subprocess
 import sys
 
 from agent import DEFAULT_MODEL, DEFAULT_MAX_TURNS, DEFAULT_REASONING_EFFORT, load_environment, source_snapshot
+import baselines
+from scoring import localization as locate, mechanism_family
 
 
 ROOT = Path(__file__).resolve().parents[1]
+MONITORS = tuple('monitor-' + method for method in baselines.METHODS)
 
 
-def score(run, review=None):
+def split_of(truth):
+    """Recorded split, or the catalog split for cases collected before splits existed."""
+    if truth.get('split'):
+        return truth['split']
+    sys.path.insert(0, str(ROOT / 'experiments'))
+    from faults import SCENARIOS
+    return SCENARIOS.get(truth['scenario'], {}).get('split', 'unassigned')
+
+
+def score(run, review=None, judgements=None):
+    if run['mode'] in MONITORS:
+        return score_monitor(run)
+    return score_agent(run, review, judgements)
+
+
+def score_agent(run, review=None, judgements=None):
     output = Path(run['output'])
     metadata = json.loads((output / 'metadata.json').read_text()) if (output / 'metadata.json').exists() else {}
     report = json.loads((output / 'diagnosis.json').read_text()) if (output / 'diagnosis.json').exists() else None
@@ -47,7 +65,12 @@ def score(run, review=None):
         if not isinstance(unsupported, list) or any(type(i) is not int or not report or not 0 <= i < len(report['claims']) for i in unsupported):
             raise ValueError('unsupported_claim_indices must contain valid zero-based claim indices, or null pending review')
     checkpoints = json.loads((output / 'checkpoints.json').read_text()) if (output / 'checkpoints.json').exists() else []
-    return {**run, 'scenario': truth['scenario'],
+    service_auto, component_auto = locate(truth.get('expected_diagnosis', {}).get('component'),
+                                                report.get('localized_service', '') if report else '')
+    judged = (judgements or {}).get(run['id'], {}).get('mechanism_correct')
+    return {**run, 'scenario': truth['scenario'], 'split': split_of(truth),
+            'localization_service_auto': service_auto, 'localization_component_auto': component_auto,
+            'mechanism_judge': judged, 'mechanism_effective': mechanism if mechanism is not None else judged,
             'experiment_validation_passed': False if validation_audit and not validation_audit['passed'] else original_validation,
             'original_validation_passed': original_validation, 'validation_audit': validation_audit,
             'numerical_claims_checked': sum(c.get('count', 0) for c in checkpoints if c['action'] == 'declared_comparisons_checked'),
@@ -70,13 +93,57 @@ def score(run, review=None):
             'elapsed_seconds': metadata.get('elapsed_seconds'), 'error': metadata.get('error')}
 
 
+def score_monitor(run):
+    truth = json.loads((Path(run['case']) / 'control/ground_truth.json').read_text())
+    audit_path = Path(run['case']) / 'control/validation-audit.json'
+    audit = json.loads(audit_path.read_text()) if audit_path.exists() else None
+    expected = truth.get('expected_classification', 'healthy' if truth['scenario'] == 'healthy' else 'degraded')
+    answer = run['answer']
+    service_auto, component_auto = locate(truth.get('expected_diagnosis', {}).get('component'), answer['localized_service'])
+    family = mechanism_family(truth.get('expected_diagnosis', {}).get('mechanism'))
+    correct = answer['mechanism_family'] == family if expected == 'degraded' else answer['classification'] == expected
+    return {**run, 'scenario': truth['scenario'], 'split': split_of(truth), 'status': 'completed',
+            'experiment_validation_passed': False if audit and not audit['passed'] else truth.get('validation', {}).get('passed'),
+            'expected_classification': expected, 'classification': answer['classification'],
+            'incident_correct': answer['classification'] == expected,
+            'localized_service': answer['localized_service'], 'mechanism': answer['mechanism_family'],
+            'localization_service_auto': service_auto, 'localization_component_auto': component_auto,
+            'mechanism_correct': None, 'localization_correct': None, 'mechanism_judge': None, 'mechanism_effective': correct,
+            'unsupported_claim_indices': None, 'source_matches_frozen': None, 'tool_errors': 0, 'input_tokens': 0, 'output_tokens': 0}
+
+
+def group_metrics(subset):
+    eligible = [r for r in subset if r['experiment_validation_passed'] is not False]
+    faults = [r for r in eligible if r['expected_classification'] == 'degraded']
+    controls = [r for r in eligible if r['expected_classification'] == 'healthy']
+    judged = [r for r in faults if r['mechanism_effective'] is not None]
+    both = [r for r in eligible if r['mechanism_correct'] is not None and r['mechanism_judge'] is not None]
+    return dict(valid_experiments=len(eligible), incident_correct=sum(r['incident_correct'] for r in eligible),
+                fault_runs=len(faults), control_runs=len(controls),
+                control_false_alarms=sum(r['classification'] == 'degraded' for r in controls),
+                service_localized=sum(bool(r['localization_service_auto']) for r in faults),
+                component_localized=sum(bool(r['localization_component_auto']) for r in faults),
+                fault_mechanism_scored=len(judged), fault_mechanism_correct=sum(r['mechanism_effective'] for r in judged),
+                judge_human_pairs=len(both), judge_human_agreement=sum(r['mechanism_correct'] == r['mechanism_judge'] for r in both))
+
+
 def summarize(folder):
     runs = json.loads((folder / 'runs.json').read_text())
     review_path = folder / 'review.json'
     review = json.loads(review_path.read_text()) if review_path.exists() else {}
-    rows = [score(run, review) for run in runs]
-    groups = {}
+    judgement_path = folder / 'judgements.json'
+    judgements = json.loads(judgement_path.read_text()) if judgement_path.exists() else {}
+    # Monitoring baselines are deterministic and read only the case's exported monitoring data.
+    cases = sorted({run['case'] for run in runs if run['mode'] not in MONITORS})
+    runs = [run for run in runs if run['mode'] not in MONITORS] + [
+        dict(id=f'{mode}-{Path(case).name}', case=case, mode=mode, answer=answer)
+        for case in cases for method, answer in baselines.diagnose(case).items() for mode in ['monitor-' + method]]
+    rows = [score(run, review, judgements) for run in runs]
+    groups, by_split = {}, {}
     for mode in sorted({r['mode'] for r in rows}):
+        by_split[mode] = {split: group_metrics([r for r in rows if r['mode'] == mode and r['split'] == split])
+                          for split in sorted({r['split'] for r in rows if r['mode'] == mode})}
+    for mode in sorted({r['mode'] for r in rows} - set(MONITORS)):
         subset = [r for r in rows if r['mode'] == mode]
         eligible = [r for r in subset if r['experiment_validation_passed'] is not False]
         checked = [r for r in eligible if r['mechanism_correct'] is not None]
@@ -94,10 +161,31 @@ def summarize(folder):
                             claims_reviewed_runs=len(audited), unsupported_claims=sum(len(r['unsupported_claim_indices']) for r in audited),
                             tool_errors=sum(r['tool_errors'] for r in subset),
                             input_tokens=sum(r['input_tokens'] for r in subset), output_tokens=sum(r['output_tokens'] for r in subset))
-    result = {'method': 'Blind model subprocesses. Automatic incident classification and completion checks. Mechanisms and unsupported claims require explicit reviewer assessment; null is pending, never a pass. Historical-window repeats assess run variability, not generalization to new faults.',
-              'groups': groups, 'runs': rows}
+    result = {'method': 'Blind model subprocesses. Automatic incident classification and completion checks. Mechanisms and unsupported claims require explicit reviewer assessment; null is pending, never a pass. '
+                        'by_split scores localization by rule (first named service; exact component), fault mechanisms by human review where present and otherwise by the LLM judge, '
+                        'and monitoring baselines by mechanism family. Report test-split results only from a frozen agent. Historical-window repeats assess run variability, not generalization to new faults.',
+              'groups': groups, 'by_split': by_split, 'runs': rows}
     (folder / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
-    print(json.dumps(groups, indent=2))
+    print(json.dumps(by_split, indent=2))
+
+
+def judge_runs(folder, model):
+    from openai import OpenAI
+    from judge import judge
+    client = OpenAI()
+    path = folder / 'judgements.json'
+    judgements = json.loads(path.read_text()) if path.exists() else {}
+    for run in json.loads((folder / 'runs.json').read_text()):
+        report_path = Path(run['output']) / 'diagnosis.json'
+        if run['id'] in judgements or not report_path.exists():
+            continue
+        truth = json.loads((Path(run['case']) / 'control/ground_truth.json').read_text())
+        expected = {'classification': truth.get('expected_classification', 'healthy' if truth['scenario'] == 'healthy' else 'degraded'),
+                    **truth.get('expected_diagnosis', {})}
+        judgements[run['id']] = judge(client, model, expected, json.loads(report_path.read_text()))
+        path.write_text(json.dumps(judgements, indent=2) + '\n')  # keep progress if interrupted
+        print(run['id'], judgements[run['id']]['mechanism_correct'], flush=True)
+    summarize(folder)
 
 
 def baseline_agent(ref, folder):
@@ -206,6 +294,9 @@ def main():
     run.add_argument('--output', type=Path, required=True)
     summary = sub.add_parser('summarize')
     summary.add_argument('output', type=Path)
+    judging = sub.add_parser('judge', help='Grade fault mechanisms with an LLM judge; human review still overrides')
+    judging.add_argument('output', type=Path)
+    judging.add_argument('--judge-model', default=os.getenv('OPENAI_JUDGE_MODEL', DEFAULT_MODEL))
     args = parser.parse_args()
     if args.command == 'run':
         if not 2 <= args.max_turns <= DEFAULT_MAX_TURNS:
@@ -213,6 +304,8 @@ def main():
         if not 1 <= args.repeat <= 5:
             parser.error('Use 1-5 repeats')
         run_cases(args)
+    elif args.command == 'judge':
+        judge_runs(args.output, args.judge_model)
     else:
         summarize(args.output)
 

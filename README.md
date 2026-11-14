@@ -247,6 +247,32 @@ values stay `null`, never a pass. Recompute with:
 .venv/bin/python -B agent/evaluate.py summarize experiments/artifacts/evaluations/comparison
 ```
 
+### Automatic scoring and monitoring baselines
+
+`summarize` also reports `by_split`: dev and test results per group. Localization is scored by
+rule: the first application service named in `localized_service` must own the injected component
+(service level), and naming the component itself counts at component level. Fault mechanisms use
+human review where present and otherwise an LLM judge:
+
+```sh
+.venv/bin/python -B agent/evaluate.py judge experiments/artifacts/evaluations/comparison --judge-model <model>
+```
+
+The judge sees only the expected answer and the final diagnosis. `judge_human_agreement` counts how
+often it agrees with human review on runs that have both; check it before relying on judged scores.
+
+The same summary adds three deterministic monitoring baselines (`agent/baselines.py`), computed from
+each case's exported metrics and incident window only:
+
+- `monitor-anomaly`: the service whose own server latency rose the most (APM-style ranking).
+- `monitor-alerts`: static alert rules (errors, CPU throttling above 10%, doubled service or dependency
+  latency, tripled dependency work); the loudest non-entrypoint alert names the cause.
+- `monitor-correlation`: anomalous signals ranked by correlation with entrypoint latency; the top
+  signal's type gives the mechanism (dependency latency, work amplification or CPU throttling).
+
+Baseline thresholds are fixed, conventional values checked on dev cases only. Run them alone with
+`.venv/bin/python -B agent/baselines.py <case>... --output answers.json`.
+
 Healthy and workload-mix controls must also pass route-level coverage, mean and tail-latency checks
 during the changed mix and recovery. If a later dataset review finds an invalid
 case, save the reason and `passed: false` in `control/validation-audit.json`.
