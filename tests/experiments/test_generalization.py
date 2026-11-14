@@ -109,15 +109,15 @@ class InjectionTests(unittest.TestCase):
             fault.restore()
             self.assertEqual(docker.execs(STOP_CACHE_WORKER)[0][1], 'id-rate')
 
-    def test_backend_cpu_budget_targets_geo_and_restores_unlimited(self, popen):
+    def test_cpu_budget_uses_the_scenario_quota_and_restores_unlimited(self, popen):
         with tempfile.TemporaryDirectory() as directory:
             docker = Docker()
-            fault = self.fault(directory, 'geo-cpu-throttle', docker)
+            fault = self.fault(directory, 'frontend-cpu-throttle-mild', docker)
             fault.apply()
-            self.assertEqual(docker.cpu['id-geo'], (100000, 3000))
+            self.assertEqual(docker.cpu['id-frontend'], (100000, 10000))
             popen.assert_called_once()  # bounded lease starts before the mutation
             fault.restore()
-            self.assertEqual(docker.cpu['id-geo'], (100000, 0))
+            self.assertEqual(docker.cpu['id-frontend'], (100000, 0))
 
     def test_decoy_is_throttled_before_load_and_fully_restored(self, popen):
         with tempfile.TemporaryDirectory() as directory:

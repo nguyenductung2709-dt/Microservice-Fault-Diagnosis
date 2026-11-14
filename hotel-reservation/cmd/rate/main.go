@@ -29,7 +29,11 @@ func run(ctx context.Context, telemetry *observability.Runtime) error {
 		return fmt.Errorf("decode rate configuration: %w", err)
 	}
 
-	mongoClient, mongoClose, err := initializeDatabase(ctx, result["RateMongoAddress"])
+	mongoAddress := result["RateMongoAddress"]
+	if value := os.Getenv("RATE_MONGO_ADDRESS"); value != "" {
+		mongoAddress = value
+	}
+	mongoClient, mongoClose, err := initializeDatabase(ctx, mongoAddress)
 	if err != nil {
 		return err
 	}

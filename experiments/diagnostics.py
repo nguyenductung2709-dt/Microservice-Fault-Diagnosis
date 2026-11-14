@@ -199,7 +199,6 @@ def transfer_checks(scenario, phases, stats, routes, series, available, params=N
     if scenario.startswith('rate-'):
         checks.update(rate_dependency_checks(scenario, phases, series))
     else:
-        service = 'geo' if scenario == 'geo-cpu-throttle' else 'frontend'
-        checks.update(cpu_checks(series, phases, service, params.get('cpu_quota', 5000) / 100000))
+        checks.update(cpu_checks(series, phases, 'frontend', params.get('cpu_quota', 5000) / 100000))
     checks.update(route_latency_checks(routes))
     return checks

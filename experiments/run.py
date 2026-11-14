@@ -241,9 +241,13 @@ def check_testbed(docker, endpoints):
     rate_environment = dict(entry.split("=", 1) for entry in rate["Config"].get("Env", []) if "=" in entry)
     rate_hop = docker.inspect(docker.container("rate-memc-hop"))
     rate_hop_environment = dict(entry.split("=", 1) for entry in rate_hop["Config"].get("Env", []) if "=" in entry)
+    rate_db = docker.inspect(docker.container("rate-db-hop"))
+    rate_db_environment = dict(entry.split("=", 1) for entry in rate_db["Config"].get("Env", []) if "=" in entry)
     if (rate_environment.get("RATE_MEMC_ADDRESS") != "rate-memc-hop:11211" or not rate_hop["State"]["Running"]
-            or rate_hop_environment.get("RESPONSE_DELAY_MS") != "0"):
-        raise RuntimeError("Cases require the rebuilt rate service behind the running rate-memc-hop in docker-compose.yml")
+            or rate_hop_environment.get("RESPONSE_DELAY_MS") != "0"
+            or rate_environment.get("RATE_MONGO_ADDRESS") != "rate-db-hop:27017" or not rate_db["State"]["Running"]
+            or rate_db_environment.get("RESPONSE_DELAY_MS") != "20"):
+        raise RuntimeError("Cases require the rebuilt rate service behind running rate-memc-hop and rate-db-hop in docker-compose.yml")
     print("Checking diagnostic testbed request readiness...", flush=True)
     wait_for_requests(endpoints["frontend"])
 
@@ -362,7 +366,7 @@ def main():
     run.add_argument("--baseline-seconds", type=float, help="Override baseline duration to test unequal phase timing")
     run.add_argument("--recovery-seconds", type=float, help="Override recovery duration")
     run.add_argument("--warmup-seconds", type=float)
-    run.add_argument("--rps", type=float, default=60, help="Total requests/second (default: 60)")
+    run.add_argument("--rps", type=float, help="Total requests/second (default: the scenario's rate, else 60)")
     run.add_argument("--request-timeout", type=float, default=3)
     run.add_argument("--settle-seconds", type=float, default=10)
     run.add_argument("--output", type=Path, default=Path(__file__).resolve().parent / "artifacts")
@@ -384,7 +388,7 @@ def main():
             return 0
         args.phase_seconds = args.phase_seconds if args.phase_seconds is not None else (20 if args.quick else 120)
         args.warmup_seconds = args.warmup_seconds if args.warmup_seconds is not None else (10 if args.quick else 20)
-        if not all(math.isfinite(value) for value in (args.phase_seconds, args.warmup_seconds, args.rps, args.request_timeout, args.settle_seconds)) or args.phase_seconds < 20 or args.warmup_seconds < 5 or args.rps <= 0 or args.request_timeout <= 0 or args.repeat < 1 or args.settle_seconds < 0:
+        if not all(math.isfinite(value) for value in (args.phase_seconds, args.warmup_seconds, args.rps or 60, args.request_timeout, args.settle_seconds)) or args.phase_seconds < 20 or args.warmup_seconds < 5 or (args.rps or 60) <= 0 or args.request_timeout <= 0 or args.repeat < 1 or args.settle_seconds < 0:
             raise RuntimeError("Use phases >=20s, warm-up >=5s, positive RPS/timeout/repetitions, and nonnegative settle time")
         if any(value is not None and (not math.isfinite(value) or value < 20) for value in (args.baseline_seconds, args.recovery_seconds)):
             raise RuntimeError('Baseline/recovery overrides must be finite and >=20s')
@@ -395,7 +399,9 @@ def main():
         for _ in range(args.repeat):
             selected = (list(SCENARIOS) if args.all else [n for n, d in SCENARIOS.items() if d['split'] == args.split]
                         if args.split else [args.scenario])
+            requested_rps = args.rps
             for scenario in selected:
+                args.rps = requested_rps or SCENARIOS[scenario].get('rps', 60)
                 success = run_case(docker, endpoints, scenario, args, lock) and success
         return 0 if success else 1
 

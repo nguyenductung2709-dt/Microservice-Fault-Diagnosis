@@ -81,7 +81,7 @@ SCENARIOS = {'healthy': {'title': 'Healthy control',
 SCENARIOS['profile-db-latency']['params'] = {'delay_ms': 200}
 SCENARIOS.update({
     'frontend-cpu-throttle': {'title': 'Frontend CPU budget contention', 'kind': 'cpu-budget', 'target': 'frontend',
-        'params': {'cpu_quota': 5000}, 'expected_classification': 'degraded',
+        'params': {'cpu_quota': 5000}, 'rps': 20, 'expected_classification': 'degraded',
         'expected_diagnosis': {'component': 'frontend', 'mechanism': 'cpu_throttling',
             'conclusion': 'Frontend CPU throttling delays requests while dependency services remain available.',
             'evidence_to_check': ['Frontend CPU limit/throttling changes align with request latency.',
@@ -100,13 +100,6 @@ SCENARIOS.update({
 # errors or crashes: alerts can show the symptom but do not name the cause.
 DECOY = {'target': 'review', 'cpu_quota': 20000}
 SCENARIOS.update({
-    'geo-cpu-throttle': {'title': 'Backend geo CPU budget contention', 'kind': 'cpu-budget', 'target': 'geo',
-        'params': {'cpu_quota': 3000}, 'expected_classification': 'degraded',
-        'expected_diagnosis': {'component': 'geo', 'mechanism': 'cpu_throttling',
-            'conclusion': 'Geo CPU throttling slows search, and therefore hotel requests, while other services stay unthrottled.',
-            'evidence_to_check': ['Geo CPU throttling aligns with longer search-to-geo calls.',
-                                  'Frontend and other services are not throttled.'],
-            'limitations': ['CPU throttling does not establish why an operator chose a quota.']}},
     'rate-cache-latency': {'title': 'Rate cache network path latency', 'kind': 'link-latency', 'target': 'rate-memc-hop',
         'params': {'delay_ms': 40}, 'expected_classification': 'degraded',
         'expected_diagnosis': {'component': 'memcached-rate', 'mechanism': 'dependency_latency',
@@ -142,7 +135,7 @@ SCENARIOS.update({
 SCENARIOS['profile-cache-churn']['params'] = {'memcached': 'memcached-profile'}
 
 # Fixed before collecting held-out cases. Tune only on dev; report test once.
-DEV = ('healthy', 'workload-mix', 'profile-cache-churn', 'profile-db-latency', 'frontend-cpu-throttle', 'geo-cpu-throttle')
+DEV = ('healthy', 'workload-mix', 'profile-cache-churn', 'profile-db-latency', 'frontend-cpu-throttle')
 for _name, _definition in SCENARIOS.items():
     _definition['split'] = 'dev' if _name in DEV else 'test'
 

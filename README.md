@@ -20,12 +20,12 @@ Omit `--quick` for 120-second phases. Use `--scenario profile-cache-churn` or
 `--scenario profile-db-latency` to collect one case; `--repeat 3` collects repeats. `--scenario frontend-cpu-throttle`
 changes a leased frontend CPU quota; `--scenario workload-mix` changes endpoint
 proportions while checking route-conditioned performance. `--baseline-seconds`
-and `--recovery-seconds` allow unequal phase lengths. The CPU case should use a
-request rate that the capped frontend can sustain (for example `--rps 20`).
+and `--recovery-seconds` allow unequal phase lengths. Scenarios carry their own request rate (20 for frontend CPU cases, otherwise 60);
+`--rps` overrides it.
 The shared setup uses a two-second profile-cache lifetime and a 20 ms response-chunk
 delay on the database connection. The latency fault temporarily raises that delay
 to 200 ms. Rate reaches its memcached through `rate-memc-hop`, a pass-through hop with
-no baseline delay. These are local experiments; no bookings are created.
+no baseline delay, and its database through `rate-db-hop` with the same 20 ms delay. These are local experiments; no bookings are created.
 
 ### Dev and held-out test scenarios
 
@@ -34,7 +34,7 @@ symptom, but no single alert names the cause. `run.py list` shows each scenario'
 
 | Split | Scenarios |
 |---|---|
-| dev | `healthy`, `workload-mix`, `profile-cache-churn`, `profile-db-latency`, `frontend-cpu-throttle`, `geo-cpu-throttle` |
+| dev | `healthy`, `workload-mix`, `profile-cache-churn`, `profile-db-latency`, `frontend-cpu-throttle` |
 | test | `rate-cache-latency`, `rate-cache-churn`, `rate-cache-latency-decoy`, `review-decoy-control`, `profile-db-latency-mild`, `frontend-cpu-throttle-mild` |
 
 Tune prompts and tools on dev cases only. Freeze the agent before running it on test
