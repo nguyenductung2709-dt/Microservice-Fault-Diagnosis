@@ -115,8 +115,6 @@ def diagnose(monitoring, output, model=DEFAULT_MODEL, max_turns=DEFAULT_MAX_TURN
                         queries=audit.queries, backend_queries=audit.backend_queries,
                         reused_queries=audit.reused_queries, final_turn_reserved=True)
         (output / "checkpoints.json").write_text(json.dumps(audit.checkpoints, indent=2) + "\n")
-        (output / "hypotheses.json").write_text(json.dumps(audit.hypotheses, indent=2) + "\n")
-        (output / "investigation.json").write_text(json.dumps(audit.state.snapshot(), indent=2) + "\n")
         (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
         (output / "transcript.json").write_text(json.dumps(audit.transcript, indent=2, ensure_ascii=False) + "\n")
 

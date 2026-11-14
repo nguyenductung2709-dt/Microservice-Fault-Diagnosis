@@ -39,7 +39,7 @@ class Diagnosis(BaseModel):
                     raise ValueError(f'Unknown query citation: {ref}')
             if claim.comparison and claim.comparison.query_id not in claim.query_ids:
                 raise ValueError('A comparison must reference a query cited by its own claim')
-            if claim.kind != 'limitation' and all(queries[ref]['status'] != 'ok' or queries[ref]['tool'] == 'record_hypothesis' for ref in claim.query_ids):
+            if claim.kind != 'limitation' and all(queries[ref]['status'] != 'ok' for ref in claim.query_ids):
                 raise ValueError('Application observations/inferences require a successful query; errors only support limitations')
 
     def claim_problems(self, results):
@@ -65,13 +65,3 @@ class Diagnosis(BaseModel):
                 f'## Evidence\n\n{claims}\n\n## Alternatives\n\n' +
                 '\n'.join(f'- {s}' for s in self.alternatives) + '\n\n## Limitations\n\n' +
                 '\n'.join(f'- {s}' for s in self.limitations) + '\n')
-
-    def leave_cause_unresolved(self, reason):
-        self.confidence = 'low'
-        self.mechanism = 'The likely cause remains unresolved: ' + reason
-        self.summary = f'The investigation classified the observed behavior as {self.classification}; its cause remains unresolved.'
-        self.limitations.append(reason)
-        for claim in self.claims:
-            if claim.kind == 'inference':
-                claim.kind = 'limitation'
-                claim.text = 'Unverified proposed inference: ' + claim.text

@@ -56,13 +56,12 @@ class EvaluationTests(unittest.TestCase):
         audit.write_text(json.dumps({'passed': True}))
         self.assertFalse(score(self.run_info)['experiment_validation_passed'])
 
-    def test_hypothesis_or_error_queries_cannot_establish_observations(self):
+    def test_error_queries_cannot_establish_observations(self):
         report = Diagnosis(classification='inconclusive', summary='Unknown', mechanism='', confidence='low',
                            affected_requests=[], claims=[Claim(kind='observation', text='A slow call', query_ids=['query:1'])],
                            alternatives=[], limitations=[])
-        for status, tool in (('error', 'query_metrics'), ('ok', 'record_hypothesis')):
-            with self.subTest(status=status, tool=tool), self.assertRaises(ValueError):
-                report.validate_sources({'query:1': {'status': status, 'tool': tool}})
+        with self.assertRaises(ValueError):
+            report.validate_sources({'query:1': {'status': 'error', 'tool': 'query_metrics'}})
         report.claims[0].kind = 'limitation'
         report.validate_sources({'query:1': {'status': 'error', 'tool': 'query_metrics'}})
 
