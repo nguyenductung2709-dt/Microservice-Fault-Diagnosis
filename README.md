@@ -20,7 +20,7 @@ Omit `--quick` for 120-second phases. Use `--scenario profile-cache-churn` or
 `--scenario profile-db-latency` to collect one case; `--repeat 3` collects repeats. `--scenario frontend-cpu-throttle`
 changes a leased frontend CPU quota; `--scenario workload-mix` changes endpoint
 proportions while checking route-conditioned performance. `--baseline-seconds`
-and `--recovery-seconds` allow unequal phase lengths. Scenarios carry their own request rate (20 for frontend CPU cases, otherwise 60);
+and `--recovery-seconds` allow unequal phase lengths. Scenarios carry their own request rate (15 for the dev frontend CPU case, 20 for its mild test variant, otherwise 60);
 `--rps` overrides it.
 The shared setup uses a two-second profile-cache lifetime and a 20 ms response-chunk
 delay on the database connection. The latency fault temporarily raises that delay

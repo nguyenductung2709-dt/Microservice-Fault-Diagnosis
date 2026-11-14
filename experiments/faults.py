@@ -81,7 +81,7 @@ SCENARIOS = {'healthy': {'title': 'Healthy control',
 SCENARIOS['profile-db-latency']['params'] = {'delay_ms': 200}
 SCENARIOS.update({
     'frontend-cpu-throttle': {'title': 'Frontend CPU budget contention', 'kind': 'cpu-budget', 'target': 'frontend',
-        'params': {'cpu_quota': 5000}, 'rps': 20, 'expected_classification': 'degraded',
+        'params': {'cpu_quota': 5000}, 'rps': 15, 'expected_classification': 'degraded',
         'expected_diagnosis': {'component': 'frontend', 'mechanism': 'cpu_throttling',
             'conclusion': 'Frontend CPU throttling delays requests while dependency services remain available.',
             'evidence_to_check': ['Frontend CPU limit/throttling changes align with request latency.',
@@ -130,7 +130,7 @@ SCENARIOS.update({
     'profile-db-latency-mild': {**SCENARIOS['profile-db-latency'], 'title': 'Mild profile database path latency',
         'params': {'delay_ms': 60}, 'expected_classification': 'degraded'},
     'frontend-cpu-throttle-mild': {**SCENARIOS['frontend-cpu-throttle'], 'title': 'Mild frontend CPU budget contention',
-        'params': {'cpu_quota': 10000}},
+        'params': {'cpu_quota': 10000}, 'rps': 20},
 })
 SCENARIOS['profile-cache-churn']['params'] = {'memcached': 'memcached-profile'}
 
