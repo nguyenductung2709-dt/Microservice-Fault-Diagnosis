@@ -198,10 +198,19 @@ class Measurements(DependencyMeasurements):
         result.data['comparison_fields'] = {'value': {'units': result.data['units'], 'quantity': statistic + ' ' + (measure or 'matching entries')}}
         return result
 
-    def compare_log_distribution(self, service, event, filters, measure, threshold, windows, group_by=""):
+    def compare_log_distribution(self, service, event, filters, measure, threshold, windows=None, group_by=""):
         """Aligned distributions and composition for an optional observed log dimension."""
         if not math.isfinite(threshold) or threshold < 0:
             raise ValueError('Use a finite nonnegative slow-value threshold in native units')
+        if not windows:
+            lower, upper = self._window(self.incident.start_utc, self.incident.end_utc)
+            lower_ms, upper_ms = (lower + 999999)//1000000, upper//1000000
+            buckets = min(6, (upper_ms-lower_ms)//1000)
+            if buckets < 1:
+                raise ValueError('Distribution windows must cover at least one second')
+            edges = [lower_ms + (upper_ms-lower_ms)*i//buckets for i in range(buckets+1)]
+            windows = [{'label':f'b{i+1}', 'start_utc':utc(edges[i]*1000000),
+                        'end_utc':utc(edges[i+1]*1000000)} for i in range(buckets)]
         schema = getattr(self, '_log_schemas', {}).get(service) or self.discover_schema('logs', service)
         known = {f['parsed_field'] for f in schema.data['json_fields']}
         requested = {f['field'] for f in filters} | {measure} | ({'event'} if event else set()) | ({group_by} if group_by else set())

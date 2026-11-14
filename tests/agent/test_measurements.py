@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import unittest
 import urllib.parse
 from unittest.mock import patch
@@ -148,3 +149,64 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]['label'], 'observation')
         self.assertEqual(result[0]['duration_ms'], 60000)
+
+    @staticmethod
+    def distribution_backend(values, group_by=''):
+        """Answer each distribution query from {field: {group: value}} and record query times."""
+        calls = []
+        def answer(request, timeout=None):
+            params = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)
+            query = params['query'][0]
+            calls.append((query, params['time'][0]))
+            field = ('p95' if 'quantile_over_time(0.95' in query else 'p99' if 'quantile_over_time(0.99' in query
+                     else 'mean' if 'avg_over_time' in query else 'slow_count' if re.search(r'duration_ms>(?!=)', query) else 'sample_count')
+            result = [{'metric': {group_by: key} if group_by else {}, 'value': [0, str(value)]}
+                      for key, value in values[field].items()]
+            return response({'status': 'success', 'data': {'resultType': 'vector', 'result': result}})
+        return answer, calls
+
+    def test_distribution_default_windows_are_six_contiguous_buckets(self):
+        answer, calls = self.distribution_backend({f: {'': 1} for f in ('sample_count', 'slow_count', 'mean', 'p95', 'p99')})
+        with patch('urllib.request.urlopen', side_effect=answer):
+            result = self.monitoring.compare_log_distribution('frontend', '', [], 'duration_ms', 100, [])
+        windows = result.data['windows']
+        self.assertEqual([w['label'] for w in windows], [f'b{i}' for i in range(1, 7)])
+        self.assertEqual(windows[0]['start_utc'], '1970-01-01T00:00:00+00:00')
+        self.assertEqual(windows[-1]['end_utc'], '1970-01-01T00:01:00+00:00')
+        self.assertTrue(all(a['end_utc'] == b['start_utc'] for a, b in zip(windows, windows[1:])))
+        self.assertEqual({w['duration_ms'] for w in windows}, {10000})
+        self.assertEqual(len(calls), 30)  # five statistics per bucket, evaluated at the bucket end
+        self.assertEqual(sorted({t for _, t in calls}), sorted(w['end_utc'] for w in windows))
+
+    def test_distribution_default_windows_shrink_for_short_observations(self):
+        answer, _ = self.distribution_backend({f: {'': 1} for f in ('sample_count', 'slow_count', 'mean', 'p95', 'p99')})
+        short = Monitoring(Incident('Slower requests', START, '1970-01-01T00:00:03.500Z'))
+        short._log_schemas = self.monitoring._log_schemas
+        with patch('urllib.request.urlopen', side_effect=answer):
+            windows = short.compare_log_distribution('frontend', '', [], 'duration_ms', 100, []).data['windows']
+        self.assertEqual(len(windows), 3)
+        self.assertEqual(windows[-1]['end_utc'], '1970-01-01T00:00:03.500000+00:00')
+        tiny = Monitoring(Incident('Slower requests', START, '1970-01-01T00:00:00.500Z'))
+        tiny._log_schemas = self.monitoring._log_schemas
+        with patch('urllib.request.urlopen') as request, self.assertRaisesRegex(ValueError, 'at least one second'):
+            tiny.compare_log_distribution('frontend', '', [], 'duration_ms', 100, [])
+        request.assert_not_called()
+
+    def test_grouped_distribution_separates_composition_from_within_group_latency(self):
+        values = {'sample_count': {'/hotels': 300, '/restaurants': 100}, 'slow_count': {'/hotels': 30},
+                  'mean': {'/hotels': 20, '/restaurants': 4}, 'p95': {'/hotels': 50, '/restaurants': 9},
+                  'p99': {'/hotels': 80, '/restaurants': 12}}
+        answer, calls = self.distribution_backend(values, 'http_route')
+        with patch('urllib.request.urlopen', side_effect=answer):
+            result = self.monitoring.compare_log_distribution('frontend', 'request.done', [], 'duration_ms', 40, WINDOWS[:1], 'http_route')
+        rows = {r['label']: r for r in result.data['windows']}
+        hotels, restaurants, combined = rows['g1.a'], rows['g2.a'], rows['all.a']
+        self.assertEqual((hotels['traffic_share'], restaurants['traffic_share']), (.75, .25))
+        self.assertEqual(combined['sample_count'], 400)
+        self.assertEqual(combined['mean'], 16)  # (300*20 + 100*4) / 400, not the unweighted 12
+        self.assertIsNone(combined['p95'])  # group quantiles are never averaged
+        self.assertEqual(restaurants['slow_count'], 0.0)  # empty numerator with a measured denominator
+        self.assertEqual(combined['slow_fraction'], 30 / 400)
+        self.assertEqual(result.data['groups'][1], {'id': 'g1', 'labels': {'http_route': '/hotels'}})
+        self.assertTrue(all('by (http_route)' in query for query, _ in calls))
+

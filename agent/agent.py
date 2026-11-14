@@ -36,7 +36,7 @@ def load_environment(path=None):
 
 INSTRUCTIONS = """Investigate the reported symptom using read-only monitoring tools.
 Verify when and which request populations changed, then localize the additional work or delay along their request paths.
-Use schema discovery only for needed fields. Start with a few time buckets; select reference and affected intervals from observed behavior.
+Use schema discovery only for needed fields. Start compare_log_distribution with windows=[] for six consecutive buckets; select narrower reference and affected intervals from the observed timeline rather than arbitrary halves.
 Traces show paths and examples; use population measurements to establish changes. For latency reports, use compare_log_distribution with an observed request dimension (such as http_route) to compare counts, traffic shares, and within-group latency over the SAME windows. Explain whether aggregate movement comes from composition, within-group performance, or both; a slow trace alone does not establish a regression or breached objective. Follow affected downstream services rather than investigating only the entrypoint.
 Consider competing mechanisms and choose measurements that distinguish them. If caller elapsed time grows while downstream server work stays short, compare exposed caller resource metrics (CPU quota/throttling, runtime pauses, memory pressure) over the same periods before attributing the wait to transport. Separate work per request, time per operation, and local execution/waiting time.
 When comparing a dependency, inspect BOTH operation duration and operations per parent request. Stable operation duration can coexist with increased request latency.

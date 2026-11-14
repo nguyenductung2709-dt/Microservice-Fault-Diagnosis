@@ -66,7 +66,7 @@ The model starts with only the reported symptom and observation window from
 - `discover_schema`: inspect exact metric labels, log fields/events, trace operations, and dependency/parent-RPC scopes.
 - `aggregate_logs`: compare population counts, sums, or means across chosen time windows.
 - `aggregate_metrics`: compare counter increases/rates or weighted duration means.
-- `compare_log_distribution`: compare numeric log means, p95/p99, counts, and fractions above a fixed threshold. Optional `group_by` returns traffic shares and within-group latency over identical windows; combined means are count-weighted, and group quantiles are never averaged.
+- `compare_log_distribution`: compare numeric log means, p95/p99, counts, and fractions above a fixed threshold. Optional `group_by` returns traffic shares and within-group latency over identical windows; combined means are count-weighted, and group quantiles are never averaged. Empty `windows` defaults to six consecutive buckets for initial triage; explicit windows remain available for follow-up.
 - `summarize_timeseries`: inspect a selected metric across consecutive buckets, optionally grouped by observed labels.
 - `compare_dependency`: compare duration per operation and operations per incoming RPC over the same windows.
 
