@@ -18,6 +18,7 @@ import sys
 from agent import DEFAULT_MODEL, DEFAULT_MAX_TURNS, DEFAULT_REASONING_EFFORT, load_environment, source_snapshot
 import baselines
 from scoring import localization as locate, mechanism_family
+from statistics_utils import bootstrap_mean_ci, case_scores, paired_difference
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,7 +125,38 @@ def group_metrics(subset):
                 service_localized=sum(bool(r['localization_service_auto']) for r in faults),
                 component_localized=sum(bool(r['localization_component_auto']) for r in faults),
                 fault_mechanism_scored=len(judged), fault_mechanism_correct=sum(r['mechanism_effective'] for r in judged),
-                judge_human_pairs=len(both), judge_human_agreement=sum(r['mechanism_correct'] == r['mechanism_judge'] for r in both))
+                judge_human_pairs=len(both), judge_human_agreement=sum(r['mechanism_correct'] == r['mechanism_judge'] for r in both),
+                # Case-level 95% intervals: repeats of one case are not independent evidence.
+                ci95={name: bootstrap_mean_ci(case_scores(rows, outcome)) for name, rows, outcome in (
+                    ('incident_correct', eligible, lambda r: r['incident_correct']),
+                    ('service_localized', faults, lambda r: bool(r['localization_service_auto'])),
+                    ('component_localized', faults, lambda r: bool(r['localization_component_auto'])),
+                    ('fault_mechanism_correct', judged, lambda r: r['mechanism_effective']),
+                    ('control_correct', controls, lambda r: r['incident_correct']))})
+
+
+def primary_outcome(row):
+    """Faults: the mechanism (why); controls: no false alarm."""
+    return row['incident_correct'] if row['expected_classification'] == 'healthy' else row['mechanism_effective']
+
+
+def compare(first, second, split):
+    """Paired comparison of two scored groups ('<evaluation folder>:<mode>') on their shared cases."""
+    groups = []
+    for spec in (first, second):
+        folder, _, mode = spec.rpartition(':')
+        rows = [r for r in json.loads((Path(folder) / 'summary.json').read_text())['runs']
+                if r['mode'] == mode and r['split'] == split and r['experiment_validation_passed'] is not False]
+        if not rows:
+            raise ValueError(f'No {split} runs for {spec}')
+        groups.append(rows)
+    result = {'first': first, 'second': second, 'split': split}
+    for name, outcome in (('primary', primary_outcome), ('incident_correct', lambda r: r['incident_correct']),
+                          ('fault_mechanism_correct', lambda r: r['mechanism_effective'] if r['expected_classification'] == 'degraded' else None)):
+        a, b = (case_scores(rows, outcome) for rows in groups)
+        result[name] = {'first': bootstrap_mean_ci(a), 'second': bootstrap_mean_ci(b), 'difference': paired_difference(a, b)}
+    print(json.dumps(result, indent=2))
+    return result
 
 
 def summarize(folder):
@@ -297,6 +329,10 @@ def main():
     run.add_argument('--output', type=Path, required=True)
     summary = sub.add_parser('summarize')
     summary.add_argument('output', type=Path)
+    comparing = sub.add_parser('compare', help='Paired, case-level comparison of two scored groups on shared cases')
+    comparing.add_argument('first', help='<evaluation folder>:<mode>, e.g. .../heldout-v2:structured')
+    comparing.add_argument('second')
+    comparing.add_argument('--split', default='test')
     judging = sub.add_parser('judge', help='Grade fault mechanisms with an LLM judge; human review still overrides')
     judging.add_argument('output', type=Path)
     judging.add_argument('--judge-model', default=os.getenv('OPENAI_JUDGE_MODEL', DEFAULT_MODEL))
@@ -307,6 +343,8 @@ def main():
         if not 1 <= args.repeat <= 5:
             parser.error('Use 1-5 repeats')
         run_cases(args)
+    elif args.command == 'compare':
+        compare(args.first, args.second, args.split)
     elif args.command == 'judge':
         judge_runs(args.output, args.judge_model)
     else:
