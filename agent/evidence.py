@@ -8,7 +8,8 @@ from incident import unix_ns
 
 Quantity = Literal['count', 'rate', 'gauge_mean', 'duration_per_request', 'duration_per_operation',
                    'duration_per_observation', 'duration_per_event', 'operations_per_request',
-                   'field_mean', 'field_sum', 'quantile', 'fraction', 'native_value', 'diagnostic_event']
+                   'field_mean', 'field_sum', 'quantile', 'fraction', 'native_value', 'diagnostic_event',
+                   'self_duration_per_operation']
 
 
 def metric_units(metric, statistic):
@@ -63,6 +64,10 @@ def describe_evidence(name, arguments, data):
         population = [{'field': names.get(k,k), 'value': v} for k, v in data.get('scope', {}).items()]
         quantities = {'duration_per_operation_ms': 'duration_per_operation', 'operations_per_request': 'operations_per_request'}
         units = {'duration_per_operation_ms': 'milliseconds', 'operations_per_request': 'operations/request'}
+    elif name == 'compare_trace_paths':
+        entity = 'trace_paths/' + arguments.get('service', '') + ('/' + arguments['operation'] if arguments.get('operation') else '')
+        population = []
+        quantities = {f: v['quantity'] for f, v in data.get('comparison_fields', {}).items()}
     elif name == 'compare_log_distribution':
         entity = '/'.join((arguments['service'], arguments['event'] or '*', arguments['measure']))
         quantities = {'mean':'field_mean','p95':'quantile','p99':'quantile','sample_count':'count','slow_count':'count','slow_fraction':'fraction','traffic_share':'fraction'}
@@ -166,9 +171,10 @@ def selected_descriptor(source, row, field):
 class Comparison(BaseModel):
     measurement: MeasurementPlan | None = Field(default=None, description='Typed measurement contract. Required for numerical hypothesis assessments; copy the executed result evidence.fields metadata.')
     query_id: str
-    field: Literal['value', 'duration_per_operation_ms', 'operations_per_request', 'mean', 'p95', 'p99', 'sample_count', 'slow_count', 'slow_fraction', 'traffic_share'] = Field(
+    field: Literal['value', 'duration_per_operation_ms', 'operations_per_request', 'mean', 'p95', 'p99', 'sample_count', 'slow_count', 'slow_fraction', 'traffic_share',
+                   'calls_per_trace', 'mean_ms', 'p95_ms', 'self_ms'] = Field(
         description='Copy a key from the cited result comparison_fields. Most aggregates/summaries use value in their stated units. '
-                    'compare_dependency returns duration_per_operation_ms and operations_per_request; compare_log_distribution returns mean, p95, p99, sample_count, slow_count, slow_fraction, traffic_share. Do not rename a source field to match prose units.')
+                    'compare_dependency returns duration_per_operation_ms and operations_per_request; compare_log_distribution returns mean, p95, p99, sample_count, slow_count, slow_fraction, traffic_share; compare_trace_paths returns calls_per_trace, mean_ms, p95_ms, self_ms. Do not rename a source field to match prose units.')
     baseline: str = Field(description='Window label or exact UTC sample timestamp from the cited result.')
     compared: str = Field(description='Later window label or exact UTC sample timestamp from the same result.')
     direction: Literal['increased', 'decreased', 'unchanged']

@@ -142,7 +142,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual({tool.name for tool in client.requests[0]["tools"]},
                          {"query_metrics", "query_logs", "find_traces", "get_trace", "discover_schema",
                           "aggregate_logs", "aggregate_metrics", "summarize_timeseries",
-                          "compare_log_distribution", "compare_dependency"})
+                          "compare_log_distribution", "compare_dependency", "compare_trace_paths"})
 
     def test_parallel_tools_have_unique_query_ids(self):
         client = FakeModel([[*call(), *call()], message("Unresolved [query:1, query:2].")])

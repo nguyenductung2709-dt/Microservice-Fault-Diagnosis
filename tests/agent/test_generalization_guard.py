@@ -22,7 +22,7 @@ FORBIDDEN = [
     r'\brate service\b', r'\breview service\b', r'\buser service\b', r'\bfrontend\b',
     r'memcache', r'mongo', r'\bconsul\b', r'/hotels', r'/restaurants', r'\bhotels?\b', r'\brestaurants?\b',
     r'http_route', r'parent_rpc', r'dependency_operation', r'cgroup_', r'_seconds_total',
-    r'cache[ -]churn', r'workload[ -]mix', r'decoy', r'db[ -]latency', r'\b(20|40|60|200) ?ms\b',
+    r'cache[ -]churn', r'workload[ -]mix', r'decoy', r'db[ -]latency', r'lock[ -]contention', r'\blocks?\b', r'critical section', r'duplicat', r'retr(y|ies)', r'\b(20|40|60|200) ?ms\b',
 ]
 
 

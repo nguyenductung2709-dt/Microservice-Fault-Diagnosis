@@ -6,6 +6,7 @@ import re
 
 from incident import unix_ns, utc
 from dependencies import DependencyMeasurements
+from trace_paths import TracePathMeasurements
 from evidence import metric_units, log_units
 
 
@@ -23,7 +24,7 @@ def matchers(filters):
 
 
 
-class Measurements(DependencyMeasurements):
+class Measurements(DependencyMeasurements, TracePathMeasurements):
     # Imported lazily to keep the transport and query result type in monitoring.py.
     @staticmethod
     def _result(data, sources):

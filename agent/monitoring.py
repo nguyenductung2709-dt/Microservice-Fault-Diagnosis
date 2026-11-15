@@ -75,6 +75,14 @@ TOOLS += [
          "Use scope_id returned by discover_schema(backend=dependencies); all service, dependency and parent RPC labels are resolved automatically. "
          "[] windows summarizes the whole observation window; choose explicit intervals to compare changes. The tool returns measurements, not a root-cause label.", {
         "scope_id": {"type": "string"}, "windows": WINDOWS}),
+    tool("compare_trace_paths", "Compare request-path structure across windows from traces sampled evenly within each window. "
+         "For each (service, operation) span kind on those traces returns calls_per_trace, mean_ms, p95_ms and self_ms (time not covered by "
+         "the span's own child spans, i.e. inside that component including local waiting). Separates more calls from slower calls, and time "
+         "inside a component from time waiting on its dependencies. Pass the entry service of the affected requests; operation optional. "
+         "[] windows gives four consecutive buckets; or choose up to four reference/affected windows. Returns sampled estimates, not a cause.", {
+        "service": {"type": "string"}, "operation": {"type": "string", "description": "Exact trace operation name, or empty for all."},
+        "windows": {**WINDOWS, "maxItems": 4}, "traces_per_window": {"type": "integer", "minimum": 20, "maximum": 200,
+                                                                    "description": "Sampled traces per window; 120 is a good default."}}),
     tool("discover_schema", "Discover exact metric labels/values, indexed log labels versus parsed JSON fields and event examples, "
          "exact trace operation names, or dependency-operation/parent-RPC combinations (backend=dependencies). Use before guessing filters or operations. Empty metric/service discovers names.", {
         "backend": {"type": "string", "enum": ["metrics", "logs", "traces", "dependencies"]},
