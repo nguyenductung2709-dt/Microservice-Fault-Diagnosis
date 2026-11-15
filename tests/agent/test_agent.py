@@ -224,7 +224,7 @@ class AgentTests(unittest.TestCase):
         request = create.call_args_list[0].kwargs
         self.assertEqual(request["model"], "gpt-5.4-mini")
         self.assertFalse(request["store"])
-        self.assertEqual(request["max_output_tokens"], 8192)
+        self.assertEqual(request["max_output_tokens"], 16384)
         self.assertEqual(request["truncation"], "disabled")
         self.assertEqual(request["reasoning"].effort, "medium")
         self.assertIs(request["temperature"], omit)
