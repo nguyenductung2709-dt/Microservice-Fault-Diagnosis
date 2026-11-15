@@ -97,9 +97,19 @@ class DependencyMeasurements:
                 value = float(entry['value'][1])
                 values[entry['metric']['measurement']] = value if math.isfinite(value) and value >= 0 else None
             ops, elapsed, requests = (values.get(key) for key in ('operations', 'duration_seconds', 'requests'))
-            valid = (ops is not None and ops >= 5 and requests is not None and requests >= 10
-                     and elapsed is not None and not raw.get('warnings'))
-            rows.append({**window, 'operation_count': ops, 'request_count': requests,
+            inferred_zero = False
+            if ops is None and requests is not None and requests >= 10 and not raw.get('warnings'):
+                # The instrument creates this series at the first completed operation. With parent
+                # requests measured and no sample of the series anywhere in the window, none completed.
+                present, presence_source = self._fetch('prometheus', '/api/v1/series', {
+                    'match[]': 'dependency_operation_duration_seconds_count' + selector(op_labels),
+                    'start': window['start_utc'], 'end': window['end_utc'], 'limit': 1})
+                sources.append(presence_source)
+                if not present['data']:
+                    ops, inferred_zero = 0.0, True
+            valid = (requests is not None and requests >= 10 and not raw.get('warnings')
+                     and (inferred_zero or (ops is not None and ops >= 5 and elapsed is not None)))
+            rows.append({**window, 'operation_count': ops, 'request_count': requests, 'operations_inferred_zero': inferred_zero,
                          'duration_per_operation_ms': elapsed / ops * 1000 if elapsed is not None and ops else None,
                          'operations_per_request': ops / requests if ops is not None and requests else None,
                          'adequate_coverage': valid, 'warnings': raw.get('warnings', []), 'query': query})
@@ -114,4 +124,6 @@ class DependencyMeasurements:
                                      'share service/method/time filters; rates/increases are scrape-based estimates. Minimum coverage is '
                                      '5 operations and 10 parent requests per comparison window, not a statistical significance test. '
                                      'Compare operation latency AND operations per request. Requests with no matching dependency operation '
-                                     'cannot establish duration per operation. Client operation duration includes database execution and network wait.'}, sources)
+                                     'cannot establish duration per operation. Client operation duration includes database execution and network wait. '
+                                     'operations_inferred_zero means parent requests were measured but the operation series had no sample in that window: '
+                                     'zero operations completed (the series appears at the first operation); duration per operation is then unknown.'}, sources)

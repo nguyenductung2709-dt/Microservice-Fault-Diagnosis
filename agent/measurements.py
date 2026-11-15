@@ -283,8 +283,16 @@ class Measurements(DependencyMeasurements):
                     'traffic_share':1.0 if total else None,'adequate_coverage':bool(total and total>=100 and not warnings),'warnings':warnings})
         units = log_units(measure,'mean')
         groups = ([{'id':'all','labels':{}}, *[{'id':v,'labels':{group_by:k}} for k,v in group_ids.items()]] if group_by else [])
+        variation = {}
+        for gid in dict.fromkeys(row.get('group', 'all') for row in rows):
+            spread = {}
+            for field in ('mean', 'p95'):
+                values = sorted(row[field] for row in rows if row.get('group', 'all') == gid and row.get(field) is not None)
+                if len(values) >= 2:
+                    spread[field] = {'min': values[0], 'median': values[len(values) // 2], 'max': values[-1]}
+            variation[gid] = spread
         return self._result({'service':service,'event':event,'filters':filters,'measure':measure,'threshold':threshold,'group_by':group_by,
-            'groups':groups,'windows':rows,'partial':False,'comparison_fields':{
+            'groups':groups,'windows':rows,'window_variation':variation,'partial':False,'comparison_fields':{
                 **{f:{'units':units,'quantity':f} for f in ('mean','p95','p99')},
                 'sample_count':{'units':'events','quantity':'count'},'slow_count':{'units':'events','quantity':'count above threshold'},
                 'slow_fraction':{'units':'fraction','quantity':'fraction above threshold'},
@@ -294,7 +302,8 @@ class Measurements(DependencyMeasurements):
                    'The all rows sum counts and compute the count-weighted mean; their p95/p99 are null because quantiles cannot be averaged. '
                    'Compare population shares alongside within-group latency before attributing an aggregate change to slower execution. '
                    'Missing groups/values remain unknown, not zero or health. An empty slow numerator is zero only with a positive measured denominator and no warnings. '
-                   '100 samples is a coverage floor, not significance. Threshold is a measurement choice, not an SLO. Trace examples alone do not establish a regression.'},sources)
+                   '100 samples is a coverage floor, not significance. Threshold is a measurement choice, not an SLO. Trace examples alone do not establish a regression. '
+                   'window_variation gives each group\'s min/median/max mean and p95 across the returned windows: a difference within that spread is ordinary variation.'},sources)
 
     def _metric_query(self, metric, filters, statistic, group_by=()):
         if statistic == 'duration_mean' and metric.endswith(('_sum', '_count')):

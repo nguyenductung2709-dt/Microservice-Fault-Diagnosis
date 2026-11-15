@@ -210,3 +210,13 @@ class MeasurementTests(unittest.TestCase):
         self.assertEqual(result.data['groups'][1], {'id': 'g1', 'labels': {'http_route': '/hotels'}})
         self.assertTrue(all('by (http_route)' in query for query, _ in calls))
 
+    def test_distribution_reports_each_groups_variation_across_windows(self):
+        means = iter([5, 6, 4, 9, 5, 5])
+        def answer(request, timeout=None):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)['query'][0]
+            value = next(means) if 'avg_over_time' in query else 7 if 'quantile' in query else 200 if 'count_over_time' in query and not re.search(r'duration_ms>(?!=)', query) else 0
+            return response({'status': 'success', 'data': {'resultType': 'vector', 'result': [{'metric': {}, 'value': [0, str(value)]}]}})
+        with patch('urllib.request.urlopen', side_effect=answer):
+            result = self.monitoring.compare_log_distribution('frontend', '', [], 'duration_ms', 100, [])
+        self.assertEqual(result.data['window_variation']['all']['mean'], {'min': 4.0, 'median': 5.0, 'max': 9.0})
+

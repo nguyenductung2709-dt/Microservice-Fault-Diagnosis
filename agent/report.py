@@ -21,7 +21,7 @@ class Claim(BaseModel):
 class Diagnosis(BaseModel):
     classification: Literal['healthy', 'degraded', 'inconclusive'] = Field(
         description='degraded: some request population (such as one route or operation) shows a sustained latency or error regression or objective breach within that population, with cause possibly unresolved. '
-                    'An aggregate change fully explained by traffic composition, or a few isolated outliers, is not a regression. '
+                    'An aggregate change fully explained by traffic composition, a few isolated outliers, or a shift within ordinary window-to-window variation is not a regression. '
                     'healthy: relevant population evidence over time supports normal performance for the reported symptom. '
                     'inconclusive: insufficient coverage, reference or measurements. Success-only evidence cannot rule out a latency incident.')
     summary: str

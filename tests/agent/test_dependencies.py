@@ -54,6 +54,31 @@ class DependencyTests(unittest.TestCase):
             result = m.compare_dependency(**SCOPE, windows=[])
         self.assertTrue(all(r['duration_per_operation_ms'] is None and not r['adequate_coverage'] for r in result.data['windows']))
 
+    def test_operations_starting_from_zero_are_a_known_zero_not_unknown(self):
+        m = self.monitoring()
+        requests_only = {'status': 'success', 'data': {'resultType': 'vector', 'result': [
+            {'metric': {'measurement': 'requests'}, 'value': [40, '1200']}]}}
+        replies = [requests_only, {'status': 'success', 'data': []}, population(6000, 130.0, 1200)]
+        with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(r).encode()) for r in replies]) as request:
+            result = m.compare_dependency(**SCOPE, windows=WINDOWS)
+        before, during = result.data['windows']
+        self.assertEqual((before['operations_per_request'], before['operations_inferred_zero'], before['adequate_coverage']), (0.0, True, True))
+        self.assertIsNone(before['duration_per_operation_ms'])
+        self.assertEqual(during['operations_per_request'], 5)
+        self.assertFalse(during['operations_inferred_zero'])
+        self.assertIn('/api/v1/series', request.call_args_list[1].args[0].full_url)
+
+    def test_a_series_present_in_the_window_without_an_increase_stays_unknown(self):
+        m = self.monitoring()
+        requests_only = {'status': 'success', 'data': {'resultType': 'vector', 'result': [
+            {'metric': {'measurement': 'requests'}, 'value': [40, '1200']}]}}
+        present = {'status': 'success', 'data': [{'__name__': 'dependency_operation_duration_seconds_count'}]}
+        replies = [requests_only, present, population(100, 2.2, 1200)]
+        with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(r).encode()) for r in replies]):
+            before = m.compare_dependency(**SCOPE, windows=WINDOWS).data['windows'][0]
+        self.assertIsNone(before['operations_per_request'])
+        self.assertFalse(before['adequate_coverage'])
+
     def test_mistyped_parent_scope_fails_with_observed_scope_before_measurement(self):
         m = self.monitoring()
         with patch('urllib.request.urlopen') as request, self.assertRaisesRegex(ValueError, 'Copy a discovered scope'):
