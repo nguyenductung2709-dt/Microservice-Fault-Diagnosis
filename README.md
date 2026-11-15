@@ -201,7 +201,7 @@ reduce the budget to 2-12 turns; `--reasoning-effort` selects reasoning effort.
 Use `--reasoning-effort auto` for models that do not accept
 a reasoning setting. `--max-turns` limits SDK model turns. The final turn disables tools and asks for a
 report, including an inconclusive result when needed. Transport, validation, or
-model failures retain the audit without publishing a diagnosis. `--max-output-tokens` defaults to 8192 per
+model failures retain the audit without publishing a diagnosis. `--max-output-tokens` defaults to 16384 per
 call, including reasoning, and `--verbose` prints tool queries and results.
 
 The SDK runs the tool loop through the Responses API and exports traces by
