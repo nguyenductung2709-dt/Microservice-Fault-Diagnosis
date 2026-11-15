@@ -324,7 +324,7 @@ def main():
     run.add_argument('--max-turns', type=int, default=DEFAULT_MAX_TURNS)
     run.add_argument('--reasoning-effort', choices=('auto', 'low', 'medium', 'high'), default=DEFAULT_REASONING_EFFORT,
                      help='Apply the same reasoning setting to the candidate and committed baseline')
-    run.add_argument('--workers', type=int, choices=(1, 2), default=2)
+    run.add_argument('--workers', type=int, choices=(1, 2, 3, 4), default=2)
     run.add_argument('--seed', type=int, default=0)
     run.add_argument('--output', type=Path, required=True)
     summary = sub.add_parser('summarize')
