@@ -24,8 +24,12 @@ def log_key(entry):
             entry["line"], json.dumps(entry["metadata"], sort_keys=True))
 
 
-def collect_logs(fetch, start_ns, end_ns, limit=5000):
-    """Overlap the boundary timestamp; preserve repeated identical log lines."""
+def collect_logs(fetch, start_ns, end_ns, limit=2000):
+    """Overlap the boundary timestamp; preserve repeated identical log lines.
+
+    Pages stay well under Loki's 4 MB internal gRPC message limit: larger pages
+    are computed but never delivered, and the request times out.
+    """
     cursor, boundary, entries = start_ns, Counter(), []
     while cursor <= end_ns:
         payload = fetch(cursor, end_ns, limit)
