@@ -107,8 +107,10 @@ class DependencyMeasurements:
                 sources.append(presence_source)
                 if not present['data']:
                     ops, inferred_zero = 0.0, True
+            # Zero completed operations, counted or inferred, is a known work level with enough parent
+            # requests; duration per operation needs actual operations.
             valid = (requests is not None and requests >= 10 and not raw.get('warnings')
-                     and (inferred_zero or (ops is not None and ops >= 5 and elapsed is not None)))
+                     and (inferred_zero or ops == 0 or (ops is not None and ops >= 5 and elapsed is not None)))
             rows.append({**window, 'operation_count': ops, 'request_count': requests, 'operations_inferred_zero': inferred_zero,
                          'duration_per_operation_ms': elapsed / ops * 1000 if elapsed is not None and ops else None,
                          'operations_per_request': ops / requests if ops is not None and requests else None,
@@ -126,4 +128,5 @@ class DependencyMeasurements:
                                      'Compare operation latency AND operations per request. Requests with no matching dependency operation '
                                      'cannot establish duration per operation. Client operation duration includes database execution and network wait. '
                                      'operations_inferred_zero means parent requests were measured but the operation series had no sample in that window: '
-                                     'zero operations completed (the series appears at the first operation); duration per operation is then unknown.'}, sources)
+                                     'zero operations completed (the series appears at the first operation). A window with enough parent requests and zero '
+                                     'operations, counted or inferred, is adequate for operations_per_request; duration per operation is then unknown.'}, sources)

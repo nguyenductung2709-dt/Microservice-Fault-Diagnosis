@@ -68,6 +68,15 @@ class DependencyTests(unittest.TestCase):
         self.assertFalse(during['operations_inferred_zero'])
         self.assertIn('/api/v1/series', request.call_args_list[1].args[0].full_url)
 
+    def test_counted_zero_operations_are_adequate_for_work_per_request(self):
+        m = self.monitoring()
+        replies = [population(0, 0.0, 1200), population(6000, 130.0, 1200)]
+        with patch('urllib.request.urlopen', side_effect=[io.BytesIO(json.dumps(r).encode()) for r in replies]):
+            before, during = m.compare_dependency(**SCOPE, windows=WINDOWS).data['windows']
+        self.assertEqual((before['operations_per_request'], before['adequate_coverage'], before['operations_inferred_zero']), (0.0, True, False))
+        self.assertIsNone(before['duration_per_operation_ms'])
+        self.assertEqual(during['operations_per_request'], 5)
+
     def test_a_series_present_in_the_window_without_an_increase_stays_unknown(self):
         m = self.monitoring()
         requests_only = {'status': 'success', 'data': {'resultType': 'vector', 'result': [
