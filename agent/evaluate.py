@@ -241,7 +241,9 @@ def run_cases(args):
                 baseline_ref, files = baseline_agent(args.baseline_ref, baseline_path)
             with gzip.open(args.output / 'baseline-agent.json.gz', 'wt', encoding='utf-8') as handle:
                 json.dump({'revision': baseline_ref, 'source_sha256': baseline_sha, 'files': files}, handle)
-        modes = ['structured'] + (['native'] if args.compare_native else []) + (['baseline'] if baseline_path else [])
+        modes = ([] if args.baseline_only else ['structured']) + (['native'] if args.compare_native else []) + (['baseline'] if baseline_path else [])
+        if not modes:
+            raise ValueError('--baseline-only requires --baseline-ref or --baseline-snapshot')
         jobs = [dict(expected_source_sha256=baseline_sha if mode == 'baseline' else frozen['sha256'],
                      baseline_ref=baseline_ref if mode == 'baseline' else None,
                      id=f'{mode}-{case.name}-{repeat + 1}', case=str(case.resolve()), mode=mode,
@@ -284,6 +286,7 @@ def main():
     baseline = run.add_mutually_exclusive_group()
     baseline.add_argument('--baseline-ref', help='Run a committed agent from an isolated temporary copy with the same model/budget')
     baseline.add_argument('--baseline-snapshot', type=Path, help='Replay a saved frozen-agent.json.gz with source hash verification')
+    run.add_argument('--baseline-only', action='store_true', help='Run only the baseline/snapshot variant, e.g. for an ablation of a frozen agent')
     run.add_argument('--compare-native', action='store_true', help='Ablate structured aggregations; schema tools, report validation and budget are retained')
     run.add_argument('--model', default=os.getenv('OPENAI_DEFAULT_MODEL', DEFAULT_MODEL))
     run.add_argument('--max-turns', type=int, default=DEFAULT_MAX_TURNS)
