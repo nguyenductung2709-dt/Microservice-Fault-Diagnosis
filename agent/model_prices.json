@@ -1,0 +1,4 @@
+{
+  "_comment": "USD per million tokens. Fill in from your provider's current price list; null hides cost and shows tokens only. cached_input applies to cached prompt tokens and falls back to input.",
+  "gpt-6-luna": {"input": null, "cached_input": null, "output": null}
+}

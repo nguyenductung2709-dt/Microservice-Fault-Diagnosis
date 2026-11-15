@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RCA Agent Results</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface-1: #fcfcfb; --surface-2: #f3f2ee;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --series-1: #2a78d6; --series-2: #eb6834;
+  --seq-1: #cde2fb; --seq-2: #9ec5f4; --seq-3: #6da7ec; --seq-4: #2a78d6; --seq-5: #184f95;
+  --good: #006300; --critical: #d03b3b; --muted-fill: #f0efec;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface-1: #1a1a19; --surface-2: #232321;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5; --series-2: #d95926;
+    --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #9ec5f4;
+    --good: #0ca30c; --critical: #e66767; --muted-fill: #383835;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface-1: #1a1a19; --surface-2: #232321;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --series-1: #3987e5; --series-2: #d95926;
+  --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #9ec5f4;
+  --good: #0ca30c; --critical: #e66767; --muted-fill: #383835;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 0 0 4px; }
+p.sub { color: var(--text-secondary); margin: 0 0 16px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-top: 16px; }
+.note { color: var(--text-muted); font-size: 12px; margin-top: 8px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
+.filters label { color: var(--text-secondary); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+select, button { font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+button { cursor: pointer; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.tile .label { color: var(--text-secondary); font-size: 13px; }
+.tile .value { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.tile .detail { color: var(--text-muted); font-size: 12px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; white-space: nowrap; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+tr.method-agent td:first-child { font-weight: 600; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.legend { display: flex; gap: 16px; color: var(--text-secondary); font-size: 12px; margin: 4px 0 8px; }
+svg text { fill: var(--text-secondary); font-size: 12px; }
+.tooltip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15); max-width: 320px; display: none; z-index: 10; }
+.heat td.cell { text-align: center; font-weight: 600; min-width: 72px; border: 2px solid var(--surface-1); border-radius: 4px; }
+.heat td.cell.empty { background: var(--muted-fill); color: var(--text-muted); font-weight: 400; }
+.ok { color: var(--good); font-weight: 600; }
+.bad { color: var(--critical); font-weight: 600; }
+.na { color: var(--text-muted); }
+tr.run { cursor: pointer; }
+tr.run:hover td { background: var(--surface-2); }
+tr.detail td { background: var(--surface-2); }
+.detail-body { display: grid; gap: 12px; }
+.detail-body h3 { font-size: 13px; margin: 0 0 4px; color: var(--text-secondary); }
+.box { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
+.step { border-left: 2px solid var(--axis); padding: 4px 0 6px 10px; margin-left: 4px; }
+.step code { font-size: 12px; word-break: break-word; }
+.step .preview { color: var(--text-muted); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) { .tile .value { font-size: 24px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="toolbar">
+    <div>
+      <h1>RCA agent results</h1>
+      <p class="sub">Held-out evaluation of the root-cause analysis agent against monitoring baselines, built from saved evaluation runs.</p>
+    </div>
+    <button id="theme" type="button" aria-label="Toggle light or dark theme">Theme</button>
+  </div>
+
+  <div class="filters" id="filters"></div>
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <h2>Leaderboard</h2>
+    <p class="sub">Faults: the healthy/degraded call, the service and exact component holding the cause, and the mechanism (why). Controls: whether the method avoided a false alarm. Agents ran each case several times; baselines are deterministic and ran once.</p>
+    <div class="scroll"><table id="leaderboard"></table></div>
+    <p class="note" id="cost-note"></p>
+  </section>
+
+  <section class="card">
+    <h2>Mechanism accuracy on fault cases</h2>
+    <div class="legend"><span><span class="swatch" style="background:var(--series-1)"></span>Agent</span><span><span class="swatch" style="background:var(--series-2)"></span>Monitoring baseline</span></div>
+    <div id="bars"></div>
+    <details><summary class="note">Table view</summary><div class="scroll"><table id="bars-table"></table></div></details>
+  </section>
+
+  <section class="card">
+    <h2>By problem</h2>
+    <p class="sub">Share of runs correct. Fault problems count the right mechanism; the control counts no false alarm.</p>
+    <div class="scroll"><table class="heat" id="heat"></table></div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar"><h2>Runs</h2><div class="filters" id="run-filters" style="margin-top:0"></div></div>
+    <p class="sub">Click a run to replay the investigation: the input the agent received, each query and a preview of its result, then the diagnosis. Model reasoning is stored encrypted, so the replay shows actions and results.</p>
+    <div class="scroll"><table id="runs"></table></div>
+  </section>
+</main>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+<script>
+const DATA = /*DASHBOARD_DATA*/null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
+const frac = (a, b) => b ? `${a}/${b} (${pct(a, b)})` : '–';
+const fmtInt = (n) => n == null ? '–' : Math.round(n).toLocaleString();
+const state = { split: 'test', evaluations: new Set(DATA.evaluations), method: 'all', scenario: 'all', open: new Set() };
+
+// Theme toggle wins over the OS preference both ways.
+try { const t = localStorage.getItem('rca-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+$('theme').onclick = () => {
+  const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('rca-theme', document.documentElement.dataset.theme); } catch (e) {}
+};
+
+function cost(run) {
+  const price = run.model && DATA.prices[run.model];
+  if (!price || price.input == null || price.output == null) return null;
+  const cached = run.cached_input_tokens || 0;
+  return ((run.input_tokens - cached) * price.input + cached * (price.cached_input ?? price.input) + run.output_tokens * price.output) / 1e6;
+}
+
+function selected() {
+  return DATA.runs.filter((r) => (state.split === 'all' || r.split === state.split) && state.evaluations.has(r.evaluation));
+}
+
+function metrics(runs) {
+  const faults = runs.filter((r) => r.expected === 'degraded');
+  const controls = runs.filter((r) => r.expected === 'healthy');
+  const mech = faults.filter((r) => r.mechanism_correct != null);
+  const costs = runs.map(cost).filter((c) => c != null);
+  const agentRuns = runs.filter((r) => r.kind === 'agent');
+  const avg = (key) => agentRuns.length ? agentRuns.reduce((s, r) => s + (r[key] || 0), 0) / agentRuns.length : null;
+  return {
+    n: runs.length, cls: runs.filter((r) => r.incident_correct).length,
+    faults: faults.length, svc: faults.filter((r) => r.service_correct).length,
+    comp: faults.filter((r) => r.component_correct).length,
+    mechN: mech.length, mech: mech.filter((r) => r.mechanism_correct).length,
+    controls: controls.length, controlOk: controls.filter((r) => r.incident_correct).length,
+    inTok: avg('input_tokens'), outTok: avg('output_tokens'), turns: avg('turns'), secs: avg('elapsed_seconds'),
+    cost: costs.length === runs.length && costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : null,
+    kind: runs[0]?.kind,
+  };
+}
+
+function byMethod(runs) {
+  const groups = new Map();
+  for (const r of runs) { if (!groups.has(r.method)) groups.set(r.method, []); groups.get(r.method).push(r); }
+  return [...groups.entries()].map(([method, rs]) => ({ method, ...metrics(rs) }))
+    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'agent' ? -1 : 1) || (b.mech / (b.mechN || 1)) - (a.mech / (a.mechN || 1)));
+}
+
+function renderFilters() {
+  const splits = ['test', 'dev', 'all'];
+  $('filters').innerHTML = `<label>Split <select id="split">${splits.map((s) => `<option ${s === state.split ? 'selected' : ''}>${s}</option>`).join('')}</select></label>` +
+    DATA.evaluations.map((e) => `<label><input type="checkbox" data-eval="${esc(e)}" ${state.evaluations.has(e) ? 'checked' : ''}> ${esc(e)}</label>`).join('');
+  $('split').onchange = (e) => { state.split = e.target.value; render(); };
+  document.querySelectorAll('[data-eval]').forEach((box) => box.onchange = () => {
+    box.checked ? state.evaluations.add(box.dataset.eval) : state.evaluations.delete(box.dataset.eval); render();
+  });
+}
+
+function renderTiles(rows) {
+  const agents = rows.filter((r) => r.kind === 'agent' && r.mechN);
+  const bases = rows.filter((r) => r.kind === 'baseline' && r.mechN);
+  const best = (list) => list.slice().sort((a, b) => b.mech / b.mechN - a.mech / a.mechN)[0];
+  const a = best(agents), b = best(bases);
+  const tile = (label, value, detail) => `<div class="tile"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div></div>`;
+  $('tiles').innerHTML =
+    tile('Best agent: mechanism', a ? pct(a.mech, a.mechN) : '–', a ? `${esc(a.method)} · ${a.mech}/${a.mechN} fault runs` : 'no agent runs selected') +
+    tile('Best baseline: mechanism', b ? pct(b.mech, b.mechN) : '–', b ? `${esc(b.method)} · ${b.mech}/${b.mechN}` : 'no baseline runs selected') +
+    tile('Runs shown', fmtInt(rows.reduce((s, r) => s + r.n, 0)), `${rows.length} methods · split ${state.split}`);
+}
+
+function renderLeaderboard(rows) {
+  const anyCost = rows.some((r) => r.cost != null);
+  $('leaderboard').innerHTML = `<thead><tr><th>Method</th><th class="num">Runs</th><th class="num">Healthy/degraded</th><th class="num">Service</th><th class="num">Component</th><th class="num">Mechanism</th><th class="num">Control: no false alarm</th><th class="num">Avg input tokens</th><th class="num">Avg output tokens</th><th class="num">Avg cost</th><th class="num">Avg turns</th><th class="num">Avg time</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr class="method-${r.kind}"><td>${esc(r.method)}</td><td class="num">${r.n}</td><td class="num">${frac(r.cls, r.n)}</td><td class="num">${frac(r.svc, r.faults)}</td><td class="num">${frac(r.comp, r.faults)}</td><td class="num">${frac(r.mech, r.mechN)}</td><td class="num">${frac(r.controlOk, r.controls)}</td>` +
+      (r.kind === 'agent' ? `<td class="num">${fmtInt(r.inTok)}</td><td class="num">${fmtInt(r.outTok)}</td><td class="num">${r.cost != null ? '$' + r.cost.toFixed(3) : '–'}</td><td class="num">${r.turns?.toFixed(1) ?? '–'}</td><td class="num">${r.secs != null ? Math.round(r.secs) + ' s' : '–'}</td>`
+        : `<td class="num na">–</td><td class="num na">–</td><td class="num na">$0</td><td class="num na">–</td><td class="num na">&lt;1 s</td>`) + `</tr>`).join('') + `</tbody>`;
+  $('cost-note').textContent = anyCost ? 'Cost uses the per-million-token prices in agent/model_prices.json.' :
+    'Cost is hidden until prices are filled in agent/model_prices.json; token counts are exact.';
+}
+
+const tip = $('tooltip');
+function showTip(event, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(event); }
+function moveTip(event) {
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(event.clientX + pad, innerWidth - w - 8) + 'px';
+  tip.style.top = Math.min(event.clientY + pad, innerHeight - h - 8) + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+
+function renderBars(rows) {
+  const data = rows.filter((r) => r.mechN);
+  const width = Math.min(920, $('bars').clientWidth || 900), labelW = Math.min(300, width * 0.38), barH = 18, gap = 12, top = 6;
+  const plotW = width - labelW - 56, height = top + data.length * (barH + gap) + 22;
+  const x = (v) => labelW + v * plotW;
+  let svg = `<svg width="${width}" height="${height}" role="img" aria-label="Mechanism accuracy by method">`;
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    svg += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${height - 20}" stroke="var(--grid)" stroke-width="1"/>` +
+      `<text x="${x(t)}" y="${height - 6}" text-anchor="middle">${t * 100}%</text>`;
+  }
+  data.forEach((r, i) => {
+    const y = top + i * (barH + gap), v = r.mech / r.mechN, w = Math.max(v * plotW, 2);
+    const color = r.kind === 'agent' ? 'var(--series-1)' : 'var(--series-2)';
+    const label = r.method.length > 44 ? r.method.slice(0, 43) + '…' : r.method;
+    svg += `<text x="${labelW - 8}" y="${y + barH / 2 + 4}" text-anchor="end">${esc(label)}</text>` +
+      `<path d="M${labelW},${y} h${w - 4} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h-${w - 4} z" fill="${color}"/>` +
+      `<text x="${labelW + w + 6}" y="${y + barH / 2 + 4}" style="fill:var(--text-primary)">${pct(r.mech, r.mechN)}</text>` +
+      `<rect x="0" y="${y - gap / 2}" width="${width}" height="${barH + gap}" fill="transparent" data-i="${i}"/>`;
+  });
+  $('bars').innerHTML = svg + '</svg>';
+  $('bars').querySelectorAll('rect[data-i]').forEach((hit) => {
+    const r = data[+hit.dataset.i];
+    hit.onmousemove = (e) => showTip(e, `<b>${esc(r.method)}</b><br>Mechanism correct: ${r.mech}/${r.mechN} (${pct(r.mech, r.mechN)})<br>Component: ${frac(r.comp, r.faults)}`);
+    hit.onmouseleave = hideTip;
+  });
+  $('bars-table').innerHTML = '<thead><tr><th>Method</th><th class="num">Mechanism correct</th></tr></thead><tbody>' +
+    data.map((r) => `<tr><td>${esc(r.method)}</td><td class="num">${frac(r.mech, r.mechN)}</td></tr>`).join('') + '</tbody>';
+}
+
+function heatStep(v) {
+  const steps = ['--seq-1', '--seq-2', '--seq-3', '--seq-4', '--seq-5'];
+  const i = Math.min(4, Math.floor(v * 5));
+  return { bg: `var(${steps[i]})`, ink: i >= 3 ? (getComputedStyle(document.documentElement).colorScheme === 'dark' ? '#0b0b0b' : '#ffffff') : 'var(--text-primary)' };
+}
+
+function renderHeat(runs, rows) {
+  const scenarios = [...new Set(runs.map((r) => r.scenario))].sort();
+  const methods = rows.map((r) => r.method);
+  let html = '<thead><tr><th>Problem</th>' + methods.map((m) => `<th class="num">${esc(m.length > 26 ? m.slice(0, 25) + '…' : m)}</th>`).join('') + '</tr></thead><tbody>';
+  for (const s of scenarios) {
+    const sample = runs.find((r) => r.scenario === s);
+    html += `<tr><td>${esc(s)}<div class="note" style="margin:0">${sample.expected === 'healthy' ? 'control' : 'fault'}</div></td>`;
+    for (const m of methods) {
+      const rs = runs.filter((r) => r.scenario === s && r.method === m);
+      const ok = rs.filter((r) => r.expected === 'healthy' ? r.incident_correct : r.mechanism_correct).length;
+      if (!rs.length) { html += '<td class="cell empty">–</td>'; continue; }
+      const c = heatStep(ok / rs.length);
+      html += `<td class="cell" style="background:${c.bg};color:${c.ink}" data-tip="${esc(`<b>${s}</b><br>${m}<br>${ok}/${rs.length} runs correct`)}">${ok}/${rs.length}</td>`;
+    }
+    html += '</tr>';
+  }
+  $('heat').innerHTML = html + '</tbody>';
+  $('heat').querySelectorAll('td[data-tip]').forEach((cell) => {
+    cell.onmousemove = (e) => showTip(e, cell.dataset.tip); cell.onmouseleave = hideTip;
+  });
+}
+
+const mark = (v) => v == null ? '<span class="na">–</span>' : v ? '<span class="ok">✓ yes</span>' : '<span class="bad">✗ no</span>';
+
+function renderRuns(runs) {
+  const methods = [...new Set(runs.map((r) => r.method))], scenarios = [...new Set(runs.map((r) => r.scenario))].sort();
+  if (state.method !== 'all' && !methods.includes(state.method)) state.method = 'all';
+  if (state.scenario !== 'all' && !scenarios.includes(state.scenario)) state.scenario = 'all';
+  $('run-filters').innerHTML = `<label>Method <select id="f-method"><option value="all">all</option>${methods.map((m) => `<option ${m === state.method ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` +
+    `<label>Problem <select id="f-scenario"><option value="all">all</option>${scenarios.map((s) => `<option ${s === state.scenario ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>`;
+  $('f-method').onchange = (e) => { state.method = e.target.value; renderRuns(runs); };
+  $('f-scenario').onchange = (e) => { state.scenario = e.target.value; renderRuns(runs); };
+  const shown = runs.filter((r) => (state.method === 'all' || r.method === state.method) && (state.scenario === 'all' || r.scenario === state.scenario));
+  let html = '<thead><tr><th>Method</th><th>Problem</th><th>Case</th><th>Call</th><th>Service</th><th>Component</th><th>Mechanism</th><th class="num">Tokens in/out</th><th class="num">Cost</th></tr></thead><tbody>';
+  for (const r of shown) {
+    const c = cost(r), isOpen = state.open.has(r.id);
+    html += `<tr class="run" data-id="${esc(r.id)}" aria-expanded="${isOpen}"><td>${esc(r.method)}</td><td>${esc(r.scenario)}</td><td><code>${esc(r.case.slice(0, 16))}</code></td>` +
+      `<td>${r.incident_correct ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'} ${esc(r.classification ?? 'none')}</td>` +
+      `<td>${r.expected === 'healthy' ? '<span class="na">n/a</span>' : mark(r.service_correct)}</td><td>${r.expected === 'healthy' ? '<span class="na">n/a</span>' : mark(r.component_correct)}</td>` +
+      `<td>${r.expected === 'healthy' ? '<span class="na">n/a</span>' : mark(r.mechanism_correct)}${r.mechanism_source ? ` <span class="na">(${r.mechanism_source})</span>` : ''}</td>` +
+      `<td class="num">${r.kind === 'agent' ? fmtInt(r.input_tokens) + ' / ' + fmtInt(r.output_tokens) : '–'}</td><td class="num">${c != null ? '$' + c.toFixed(3) : '–'}</td></tr>`;
+    if (isOpen) html += `<tr class="detail"><td colspan="9">${detail(r)}</td></tr>`;
+  }
+  $('runs').innerHTML = html + '</tbody>';
+  $('runs').querySelectorAll('tr.run').forEach((row) => row.onclick = () => {
+    const id = row.dataset.id; state.open.has(id) ? state.open.delete(id) : state.open.add(id); renderRuns(runs);
+  });
+}
+
+function detail(r) {
+  const parts = [];
+  if (r.input) parts.push(`<div><h3>Input the agent received</h3><div class="box">${esc(r.input)}</div></div>`);
+  if (r.steps?.length) {
+    parts.push(`<div><h3>Investigation replay (${r.steps.length} queries over ${r.turns} model turns)</h3>` + r.steps.map((s) =>
+      `<div class="step"><b>Turn ${s.turn}</b> · ${esc(s.query_id ?? '')} <code>${esc(s.tool)}</code> ${s.status === 'error' ? '<span class="bad">error</span>' : ''}<br>` +
+      `<code>${esc(s.arguments.length > 260 ? s.arguments.slice(0, 259) + '…' : s.arguments)}</code><div class="preview">${esc(s.preview)}</div></div>`).join('') + '</div>');
+  }
+  parts.push(`<div><h3>Diagnosis</h3><div class="box"><b>${esc(r.classification ?? 'no report')}</b>${r.confidence ? ' · confidence ' + esc(r.confidence) : ''}${r.localized ? ' · localized: ' + esc(r.localized) : ''}\n\n${esc(r.summary)}\n\n<b>Mechanism:</b> ${esc(r.mechanism)}${r.error ? '\n\n<b>Error:</b> ' + esc(r.error) : ''}</div></div>`);
+  if (r.claims?.length) parts.push(`<div><h3>Cited claims</h3><div class="box">${r.claims.map((c) => `• [${esc(c.kind)}] ${esc(c.text)} ${esc(c.queries.join(', '))}`).join('\n')}</div></div>`);
+  if (r.judge_rationale) parts.push(`<div><h3>Judge (${esc(r.mechanism_source)} verdict used)</h3><div class="box">${esc(r.judge_rationale)}</div></div>`);
+  return `<div class="detail-body">${parts.join('')}</div>`;
+}
+
+function render() {
+  const runs = selected(), rows = byMethod(runs);
+  renderTiles(rows); renderLeaderboard(rows); renderBars(rows); renderHeat(runs, rows); renderRuns(runs);
+}
+renderFilters(); render();
+addEventListener('resize', () => renderBars(byMethod(selected())));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+</script>
+</body>
+</html>

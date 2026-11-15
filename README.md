@@ -283,6 +283,34 @@ originally failed case eligible.
 Repeated historical windows measure run variability. Fresh cases with different
 fault strengths/timings are still needed to evaluate generalization.
 
+## Results dashboard and live demo
+
+Build an interactive results page from saved evaluations (leaderboard of agents and
+baselines, mechanism accuracy, a per-problem matrix, and an expandable replay of every run):
+
+```sh
+.venv/bin/python -B agent/dashboard.py experiments/artifacts/evaluations/* \
+    --name c64f78f86ad8="Agent (frozen)" --output results/dashboard.html
+open results/dashboard.html
+```
+
+Runs are grouped by agent source fingerprint and model, so evaluations with other models
+appear as separate rows. Costs use `agent/model_prices.json` (USD per million tokens);
+models without prices show exact token counts only. The replay shows the agent's input,
+each query with a result preview, and the final diagnosis; model reasoning is stored
+encrypted and is not shown.
+
+For a live demo, give the agent a symptom and watch it investigate:
+
+```sh
+.venv/bin/python -m pip install -r demo/requirements.txt
+.venv/bin/python -m streamlit run demo/app.py
+```
+
+Pick a recorded incident (its injected cause is revealed only after the run) or enter a
+custom symptom for the last N minutes of live testbed traffic. The app runs the unchanged
+agent as a subprocess and saves each run's full audit under `experiments/artifacts/demo/`.
+
 ## Code and checks
 
 - `hotel-reservation/`: Go application, observability, and Docker configuration.
