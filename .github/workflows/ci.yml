@@ -29,7 +29,7 @@ jobs:
           cache-dependency-path: hotel-reservation/go.sum
           cache: true
       - name: Test services and shared transport
-        run: go test -race -mod=vendor ./services/... ./dialer/...
+        run: go test -race -mod=vendor ./services/... ./dialer/... ./faultpolicy/...
 
   storage-integration-tests:
     name: Storage integration tests
