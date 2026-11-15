@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/dialer"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/faultpolicy"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	geo "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/geo/proto"
@@ -40,6 +41,10 @@ type Server struct {
 	ConsulAddr     string
 	Registry       *registry.Client
 }
+
+// duplicateRates is an experiment hook: an owned, expiring policy adds redundant
+// rate lookups per search, like duplicated client retries. Absent by default.
+var duplicateRates = faultpolicy.New("/tmp/rca-search-duplicate-rates.json", 20)
 
 // Run starts the server
 func (s *Server) Run(ctx context.Context) error {
@@ -185,6 +190,11 @@ func (s *Server) Nearby(ctx context.Context, req *pb.NearbyRequest) (result *pb.
 	})
 	if err != nil {
 		return nil, err
+	}
+	for extra := int(duplicateRates.Value(time.Now())); extra > 0; extra-- {
+		if _, err := s.rateClient.GetRates(ctx, &rate.Request{HotelIds: nearby.HotelIds, InDate: req.InDate, OutDate: req.OutDate}); err != nil {
+			return nil, err
+		}
 	}
 
 	// TODO(hw): add simple ranking algo to order hotel ids:

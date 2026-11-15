@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bradfitz/gomemcache/memcache"
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/faultpolicy"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/reservation/proto"
@@ -188,6 +189,9 @@ func (s *Server) CheckAvailability(ctx context.Context, req *pb.Request) (*pb.Re
 		seen[hotelID] = true
 		unlock := s.lockHotel(hotelID)
 		capacity, counts, err := s.loadInventory(ctx, hotelID, nights, true)
+		if hold := slowCriticalSection.Value(time.Now()); hold > 0 {
+			time.Sleep(time.Duration(hold * float64(time.Millisecond)))
+		}
 		unlock()
 		if status.Code(err) == codes.NotFound {
 			continue
@@ -228,6 +232,10 @@ func roomsAvailable(capacity int, counts []int, rooms int32) bool {
 	}
 	return true
 }
+
+// slowCriticalSection is an experiment hook: an owned, expiring policy holds each
+// per-hotel lock for extra milliseconds, so concurrent requests queue. Absent by default.
+var slowCriticalSection = faultpolicy.New("/tmp/rca-reservation-lock-hold.json", 200)
 
 func (s *Server) lockHotel(hotelID string) func() {
 	value, _ := s.hotelLocks.LoadOrStore(hotelID, &sync.Mutex{})

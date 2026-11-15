@@ -183,6 +183,29 @@ def rate_dependency_checks(scenario, phases, series):
             'no_rate_database_amplification': during is not None and before is not None and during <= before + .1}
 
 
+def policy_checks(scenario, phases, series, params):
+    phases_of = ('baseline', 'incident', 'recovery')
+    if scenario == 'search-duplicate-rates':
+        def calls_per_search(phase):
+            searches = counter_increase(series, phases, phase, 'rpc_server_call_duration_seconds_count',
+                                        service_name='search', rpc_method='search.Search/Nearby')
+            calls = counter_increase(series, phases, phase, 'rpc_client_call_duration_seconds_count',
+                                     service_name='search', rpc_method='rate.Rate/GetRates')
+            return calls / searches if searches else None
+        before, during, after = (calls_per_search(p) for p in phases_of)
+        rate_time = [duration_mean_ms(series, phases, p, 'rpc_server_call_duration_seconds', service_name='rate') for p in phases_of]
+        return {'rate_calls_per_search_amplified': None not in (before, during) and during >= before + (params['value'] - 1) * .5,
+                'rate_calls_per_search_recover': None not in (during, after) and after <= before + .5 if before is not None else False,
+                'rate_time_per_call_unchanged': None not in rate_time[:2] and rate_time[1] <= rate_time[0] * 1.5 + 2}
+    own = [duration_mean_ms(series, phases, p, 'rpc_server_call_duration_seconds', service_name='reservation') for p in phases_of]
+    deps = [duration_mean_ms(series, phases, p, 'dependency_operation_duration_seconds', service_name='reservation') for p in phases_of]
+    throttle = [counter_rate(series, phases, p, 'cgroup_cpu_throttled_seconds_total', service_name='reservation') for p in phases_of]
+    return {'reservation_time_increased': None not in own[:2] and own[1] >= own[0] * 1.5 and own[1] - own[0] >= 5,
+            'reservation_time_recovers': None not in own and own[2] < own[1] * .5 + 1,
+            'reservation_dependencies_unchanged': None not in deps[:2] and deps[1] <= deps[0] * 1.5 + 2,
+            'reservation_not_cpu_throttled': throttle[1] is None or throttle[1] <= (throttle[0] or 0) + .01}
+
+
 def transfer_checks(scenario, phases, stats, routes, series, available, params=None, decoy=None):
     params = params or {}
     checks = {'incident_targets_available': available,
@@ -196,7 +219,9 @@ def transfer_checks(scenario, phases, stats, routes, series, available, params=N
             during = routes.get('/hotels', {}).get('incident', {}).get('requests', 0) / max(1, stats['incident']['requests'])
             checks['traffic_composition_changed'] = during - before > .5
         return checks
-    if scenario.startswith('rate-'):
+    if scenario in ('search-duplicate-rates', 'reservation-lock-contention'):
+        checks.update(policy_checks(scenario, phases, series, params))
+    elif scenario.startswith('rate-'):
         checks.update(rate_dependency_checks(scenario, phases, series))
     else:
         checks.update(cpu_checks(series, phases, 'frontend', params.get('cpu_quota', 5000) / 100000))

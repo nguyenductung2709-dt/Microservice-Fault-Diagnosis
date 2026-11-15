@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 
 import database_proxy
-from diagnostics import rate_dependency_checks, transfer_checks
-from faults import CACHE_CHURN_HELPER, CPU_BURNER, DEV, INSTALL_DELAY_POLICY, STOP_CACHE_WORKER, SCENARIOS, Fault
+from diagnostics import policy_checks, rate_dependency_checks, transfer_checks
+from faults import CACHE_CHURN_HELPER, CPU_BURNER, DEV, INSTALL_DELAY_POLICY, REMOVE_DELAY_POLICY, STOP_CACHE_WORKER, SCENARIOS, Fault
 
 
 PHASES = {p: {'start_unix_ns': i * 20_000_000_000, 'end_unix_ns': (i + 1) * 20_000_000_000}
@@ -75,7 +75,7 @@ class CatalogTests(unittest.TestCase):
 
     def test_held_out_faults_are_latency_degradations_not_crashes(self):
         for name, definition in SCENARIOS.items():
-            self.assertIn(definition['kind'], ('none', 'traffic-mix', 'cache-churn', 'db-latency', 'link-latency', 'cpu-budget'), name)
+            self.assertIn(definition['kind'], ('none', 'traffic-mix', 'cache-churn', 'db-latency', 'link-latency', 'cpu-budget', 'policy'), name)
 
     def test_variants_change_strength_without_mutating_the_original(self):
         self.assertEqual(SCENARIOS['profile-db-latency']['params'], {'delay_ms': 200})
@@ -135,6 +135,28 @@ class InjectionTests(unittest.TestCase):
             self.assertEqual(docker.cpu['id-review'], (100000, 0))
             self.assertTrue(fault.state['cleanup_complete'])
 
+    def test_policy_fault_installs_and_removes_its_owned_policy(self, _popen):
+        with tempfile.TemporaryDirectory() as directory:
+            docker = Docker()
+            fault = self.fault(directory, 'search-duplicate-rates', docker)
+            fault.apply()
+            install = docker.execs(INSTALL_DELAY_POLICY)[0]
+            self.assertEqual((install[1], install[-3]), ('id-search', '/tmp/rca-search-duplicate-rates.json'))
+            policy = json.loads(install[-1])
+            self.assertEqual((policy['token'], policy['value']), ('token', 8))
+            fault.restore()
+            remove = docker.execs(REMOVE_DELAY_POLICY)[0]
+            self.assertEqual((remove[1], remove[-2], remove[-1]), ('id-search', '/tmp/rca-search-duplicate-rates.json', 'token'))
+            self.assertTrue(fault.state['cleanup_complete'])
+
+    def test_existing_policy_blocks_a_new_experiment(self, _popen):
+        with tempfile.TemporaryDirectory() as directory:
+            docker = Docker()
+            original = docker.run
+            docker.run = lambda *args: 'True' if any('os.path.lexists' in str(a) for a in args) else original(*args)
+            with self.assertRaisesRegex(RuntimeError, 'already exists'):
+                self.fault(directory, 'reservation-lock-contention', docker)
+
     def test_partial_decoy_launch_is_recovered_from_the_journal(self, _popen):
         with tempfile.TemporaryDirectory() as directory:
             docker = Docker(fail=lambda args: CPU_BURNER in args)
@@ -191,6 +213,30 @@ class ValidationTests(unittest.TestCase):
         params = SCENARIOS['frontend-cpu-throttle-mild']['params']
         self.assertTrue(transfer_checks('frontend-cpu-throttle-mild', PHASES, stats, routes, series, True, params)['cpu_budget_observed'])
         self.assertFalse(transfer_checks('frontend-cpu-throttle', PHASES, stats, routes, series, True, {'cpu_quota': 5000})['cpu_budget_observed'])
+
+
+class PolicyValidationTests(unittest.TestCase):
+    def test_duplicate_calls_need_more_calls_per_search_at_unchanged_rate_time(self):
+        def series(calls, rate_ms):
+            return [counter('rpc_server_call_duration_seconds_count', [100, 100, 100], service_name='search', rpc_method='search.Search/Nearby'),
+                    counter('rpc_client_call_duration_seconds_count', calls, service_name='search', rpc_method='rate.Rate/GetRates'),
+                    counter('rpc_server_call_duration_seconds_count', calls, service_name='rate'),
+                    counter('rpc_server_call_duration_seconds_sum', [c * ms / 1000 for c, ms in zip(calls, rate_ms)], service_name='rate')]
+        params = SCENARIOS['search-duplicate-rates']['params']
+        self.assertTrue(all(policy_checks('search-duplicate-rates', PHASES, series([100, 900, 100], [1, 1, 1]), params).values()))
+        self.assertFalse(policy_checks('search-duplicate-rates', PHASES, series([100, 150, 100], [1, 1, 1]), params)['rate_calls_per_search_amplified'])
+        self.assertFalse(policy_checks('search-duplicate-rates', PHASES, series([100, 900, 100], [1, 9, 1]), params)['rate_time_per_call_unchanged'])
+
+    def test_contention_needs_slower_service_with_fast_dependencies_and_no_throttling(self):
+        def series(own_ms, dep_ms, throttle):
+            return [counter('rpc_server_call_duration_seconds_count', [100] * 3, service_name='reservation'),
+                    counter('rpc_server_call_duration_seconds_sum', [ms / 10 for ms in own_ms], service_name='reservation'),
+                    counter('dependency_operation_duration_seconds_count', [200] * 3, service_name='reservation'),
+                    counter('dependency_operation_duration_seconds_sum', [ms / 5 for ms in dep_ms], service_name='reservation'),
+                    counter('cgroup_cpu_throttled_seconds_total', throttle, service_name='reservation')]
+        self.assertTrue(all(policy_checks('reservation-lock-contention', PHASES, series([2, 20, 2], [1, 1, 1], [0, 0, 0]), {}).values()))
+        self.assertFalse(policy_checks('reservation-lock-contention', PHASES, series([2, 20, 2], [1, 15, 1], [0, 0, 0]), {})['reservation_dependencies_unchanged'])
+        self.assertFalse(policy_checks('reservation-lock-contention', PHASES, series([2, 20, 2], [1, 1, 1], [0, 5, 0]), {})['reservation_not_cpu_throttled'])
 
 
 class ProxyTests(unittest.TestCase):

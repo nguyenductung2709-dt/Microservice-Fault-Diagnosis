@@ -312,6 +312,7 @@ def run_case(docker, endpoints, scenario, args, lock):
     start_ns = phases.get("baseline", phases.get("warmup", {"start_unix_ns": run_started}))["start_unix_ns"]
     quality = {"passed": False, "error": "Export did not complete"}
     truth = {"scenario": scenario, **SCENARIOS[scenario], "case_id": case_id,
+             "split": getattr(args, "split_override", None) or SCENARIOS[scenario]["split"],
              "start_unix_ns": start_ns, "end_unix_ns": end_ns, "phases": phases,
              "workload": {"rps": args.rps, "request_timeout_seconds": args.request_timeout,
                           "diagnostic_testbed": {"profile_cache_ttl_seconds": 2, "database_cpu_cores": .15,
@@ -361,6 +362,7 @@ def main():
     selection.add_argument("--all", action="store_true", help="Run every scenario in the catalog")
     selection.add_argument("--split", choices=("dev", "test"), help="Run every scenario in one fixed split")
     run.add_argument("--repeat", type=int, default=1)
+    run.add_argument("--split-override", help="Record cases under another split label, e.g. test-v2 for a second exam")
     run.add_argument("--quick", action="store_true", help="20-second phases for smoke validation")
     run.add_argument("--phase-seconds", type=float)
     run.add_argument("--baseline-seconds", type=float, help="Override baseline duration to test unequal phase timing")

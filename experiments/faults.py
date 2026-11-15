@@ -134,6 +134,25 @@ SCENARIOS.update({
 })
 SCENARIOS['profile-cache-churn']['params'] = {'memcached': 'memcached-profile'}
 
+# New mechanism families, used only in the second held-out exam. Service hooks
+# read owned, expiring policy files (hotel-reservation/faultpolicy).
+SCENARIOS.update({
+    'search-duplicate-rates': {'title': 'Search makes redundant rate calls', 'kind': 'policy', 'target': 'search',
+        'params': {'policy_path': '/tmp/rca-search-duplicate-rates.json', 'value': 8}, 'expected_classification': 'degraded',
+        'expected_diagnosis': {'component': 'search', 'mechanism': 'call_amplification',
+            'conclusion': 'Search calls rate several times per request, like duplicated retries; each rate call stays fast.',
+            'evidence_to_check': ['Search-to-rate calls per search request rise while rate time per call is unchanged.',
+                                  'No error, cache-miss or database change explains the extra calls.'],
+            'limitations': ['Telemetry shows redundant calls, not the code path that issued them.']}},
+    'reservation-lock-contention': {'title': 'Reservation lock contention', 'kind': 'policy', 'target': 'reservation',
+        'params': {'policy_path': '/tmp/rca-reservation-lock-hold.json', 'value': 15}, 'expected_classification': 'degraded',
+        'expected_diagnosis': {'component': 'reservation', 'mechanism': 'lock_contention',
+            'conclusion': 'Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.',
+            'evidence_to_check': ['Reservation server time rises while its cache and database calls stay fast.',
+                                  'Reservation CPU use and throttling do not explain the added time.'],
+            'limitations': ['Telemetry shows local waiting, not which lock is held.']}},
+})
+
 # Fixed before collecting held-out cases. Tune only on dev; report test once.
 DEV = ('healthy', 'workload-mix', 'profile-cache-churn', 'profile-db-latency', 'frontend-cpu-throttle')
 for _name, _definition in SCENARIOS.items():
@@ -309,11 +328,11 @@ class Fault:
             running(details, "Fault target must initially be running and unpaused")
             if definition["kind"] == "cache-churn":
                 self.docker.run("exec", container, "python3", "--version")
-            if definition["kind"] in ("db-latency", "link-latency"):
+            if definition["kind"] in ("db-latency", "link-latency", "policy"):
                 exists = self.docker.run("exec", container, "python3", "-c",
-                    "import os,sys; print(os.path.lexists(sys.argv[1]))", str(POLICY_PATH))
+                    "import os,sys; print(os.path.lexists(sys.argv[1]))", params.get('policy_path', str(POLICY_PATH)))
                 if exists != "False":
-                    raise RuntimeError("Network delay policy already exists; recover its experiment first")
+                    raise RuntimeError("A fault policy already exists in the target; recover its experiment first")
             if definition['kind'] == 'cpu-budget':
                 self.state.update(self._cpu_budget(details, params.get('cpu_quota', 5000)))
             self.state["container_id"] = container
@@ -353,6 +372,11 @@ class Fault:
                       "expires_unix": time.time() + self.state["duration"] + 60}
             self.docker.run("exec", container, "python3", "-c", INSTALL_DELAY_POLICY,
                             str(POLICY_PATH), self.state["token"], json.dumps(policy, allow_nan=False))
+        elif kind == "policy":
+            policy = {"token": self.state["token"], "value": params["value"],
+                      "expires_unix": time.time() + self.state["duration"] + 60}
+            self.docker.run("exec", container, "python3", "-c", INSTALL_DELAY_POLICY,
+                            params["policy_path"], self.state["token"], json.dumps(policy, allow_nan=False))
         elif kind == "cache-churn":
             self.docker.run("exec", "--detach", container, "python3", "-c", CACHE_CHURN_HELPER,
                             self.state["token"], str(self.state["duration"] + 60),
@@ -371,6 +395,10 @@ class Fault:
                 running(details, "Start the network hop before recovering its delay policy")
                 self.docker.run("exec", container, "python3", "-c", REMOVE_DELAY_POLICY,
                                 str(POLICY_PATH), self.state["token"])
+            if kind == "policy":
+                running(details, "Start the target service before recovering its fault policy")
+                self.docker.run("exec", container, "python3", "-c", REMOVE_DELAY_POLICY,
+                                self.state["params"]["policy_path"], self.state["token"])
             if kind == "cache-churn":
                 running(details, "Start the target service before recovering its cache worker")
                 self.docker.run("exec", container, "python3", "-c", STOP_CACHE_WORKER, self.state["token"])
