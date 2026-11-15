@@ -18,7 +18,11 @@ Decide whether the diagnosis identifies the SAME causal mechanism as the expecte
 For controls without a fault, correct means the diagnosis says there is no regression and, when the expected answer
 names a benign explanation (such as a traffic-mix shift), attributes the observations to it.
 Leaving open WHY the mechanism started (for example what invalidated a cache or why a dependency slowed) is fine
-when the mechanism itself is identified.
+when the mechanism itself is identified. For cache problems, stating that lookups miss the cache and fall back to
+(or refill from) the database IS the mechanism; what removed the entries is the trigger and may stay open.
+Likewise, for delay inside a component, stating that requests WAIT inside it, with its CPU not saturated or throttled
+and its dependencies not slower, IS the mechanism; which lock or resource they wait on may stay open. It is still
+incorrect if the diagnosis leaves waiting versus extra computation or CPU starvation undecided.
 Grade only what the diagnosis claims. Do not reward or penalize evidence quality or writing style."""
 
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['mechanism_correct', 'rationale'],
