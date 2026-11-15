@@ -153,6 +153,29 @@ SCENARIOS.update({
             'limitations': ['Telemetry shows local waiting, not which lock is held.']}},
 })
 
+# Third exam: unseen variants of the second exam's families, a distractor, and
+# a confusable mechanism (CPU budget inside the same service as the waiting
+# fault). Recorded after agent v3 tuning on exam v2; never used for tuning.
+SCENARIOS.update({
+    'reservation-lock-contention-mild': {**SCENARIOS['reservation-lock-contention'], 'family': 'reservation-lock-contention',
+        'title': 'Mild reservation lock contention',
+        'params': {'policy_path': '/tmp/rca-reservation-lock-hold.json', 'value': 8}},
+    'reservation-lock-contention-decoy': {**SCENARIOS['reservation-lock-contention'], 'family': 'reservation-lock-contention',
+        'title': 'Reservation lock contention with an unrelated CPU decoy', 'decoy': DECOY},
+    'search-duplicate-rates-mild': {**SCENARIOS['search-duplicate-rates'], 'family': 'search-duplicate-rates',
+        'title': 'Search makes a few redundant rate calls',
+        'params': {'policy_path': '/tmp/rca-search-duplicate-rates.json', 'value': 4}},
+    'reservation-cpu-throttle': {'title': 'Reservation CPU budget contention', 'kind': 'cpu-budget', 'target': 'reservation',
+        'params': {'cpu_quota': 5000}, 'expected_classification': 'degraded',
+        'expected_diagnosis': {'component': 'reservation', 'mechanism': 'cpu_throttling',
+            'conclusion': 'Reservation is CPU-throttled, so its requests are delayed inside the service while its dependencies stay fast.',
+            'evidence_to_check': ['Reservation CPU throttling rises with its server time.',
+                                  'Downstream cache and database services are not the source of the delay.'],
+            'limitations': ['Throttling does not establish why the CPU budget was set.']}},
+})
+EXAM_V3 = ('reservation-lock-contention-mild', 'reservation-lock-contention-decoy', 'search-duplicate-rates-mild',
+           'reservation-cpu-throttle', 'healthy')
+
 # Fixed before collecting held-out cases. Tune only on dev; report test once.
 DEV = ('healthy', 'workload-mix', 'profile-cache-churn', 'profile-db-latency', 'frontend-cpu-throttle')
 for _name, _definition in SCENARIOS.items():

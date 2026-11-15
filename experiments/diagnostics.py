@@ -208,6 +208,10 @@ def policy_checks(scenario, phases, series, params):
 
 def transfer_checks(scenario, phases, stats, routes, series, available, params=None, decoy=None):
     params = params or {}
+    from faults import SCENARIOS
+    definition = SCENARIOS.get(scenario, {})
+    target = definition.get('target') or 'frontend'
+    scenario = definition.get('family', scenario)
     checks = {'incident_targets_available': available,
               'routes_remain_successful': all(v.get('success_rate', 0) >= .95 for values in routes.values() for v in values.values())}
     if decoy:
@@ -224,6 +228,7 @@ def transfer_checks(scenario, phases, stats, routes, series, available, params=N
     elif scenario.startswith('rate-'):
         checks.update(rate_dependency_checks(scenario, phases, series))
     else:
-        checks.update(cpu_checks(series, phases, 'frontend', params.get('cpu_quota', 5000) / 100000))
+        checks.update(cpu_checks(series, phases, target, params.get('cpu_quota', 5000) / 100000))
+
     checks.update(route_latency_checks(routes))
     return checks
