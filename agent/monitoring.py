@@ -29,7 +29,7 @@ TOOLS = [
          "Counters need rate/increase; duration sums alone do not establish latency. Responses mark partial results.",
          {"query": {"type": "string"}, **TIMES, "step_seconds": STEP, "limit": LIMIT}),
     tool("query_logs", "Evaluate native LogQL against Loki: raw logs or numeric aggregations. Empty query discovers labels/services. "
-         "Use {job=\"hotel-reservation\",service_name=\"...\"} | json to inspect fields. Parsed dotted keys use underscores. "
+         "Use {service_name=\"...\"} | json to inspect fields. Parsed dotted keys use underscores. "
          "Use LogQL aggregations for population counts and means; limited log samples cannot establish totals.",
          {"query": {"type": "string"}, **TIMES, "step_seconds": STEP, "limit": LIMIT,
           "direction": {"type": "string", "enum": ["forward", "backward"]}}),
@@ -47,7 +47,7 @@ TOOLS = [
 
 FILTERS = {"type": "array", "maxItems": 12, "items": {"type": "object", "properties": {
     "field": {"type": "string"}, "value": {"type": "string"}}, "required": ["field", "value"], "additionalProperties": False},
-    "description": "Equality filters. For logs use parsed field names such as http_route; for metrics use exact observed label names. [] means no extra filters."}
+    "description": "Equality filters. For logs use parsed field names from schema discovery; for metrics use exact observed label names. [] means no extra filters."}
 WINDOWS = {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {
     "label": {"type": "string"}, **TIMES}, "required": ["label", "start_utc", "end_utc"], "additionalProperties": False},
     "description": "[] summarizes the whole observation window. Or choose 1-6 windows each >= 1 second. Boundaries are rounded inward to backend millisecond precision."}
@@ -65,12 +65,12 @@ TOOLS += [
         "group_limit": {"type": "integer", "minimum": 1, "maximum": 12}}),
     tool("compare_log_distribution", "Compare mean, p95, p99, event counts and fraction above a fixed threshold in matching log populations across windows. "
          "Prefer this for route-level latency and tail-frequency comparisons over native LogQL. Drops per-event labels to avoid series-limit errors. "
-         "Use group_by (e.g. http_route) to compare event counts, traffic shares and within-group latency over identical windows; empty group_by combines populations. Use discovered fields and comparable reference/affected windows. "
+         "Use group_by (a categorical request field from schema discovery, such as a route or endpoint) to compare event counts, traffic shares and within-group latency over identical windows; empty group_by combines populations. Grouped results label windows <group>.<window> (for example g1.b2 and all.b2); cite those exact labels in claim comparisons. Use discovered fields and comparable reference/affected windows. "
          "Start with windows=[] for six consecutive buckets, then narrow intervals if needed. A threshold is a measurement choice, not automatically a breached SLO.", {
         "service":{"type":"string"}, "event":{"type":"string"}, "filters":FILTERS,
         "measure":{"type":"string"}, "threshold":{"type":"number","minimum":0},
         "windows":{**WINDOWS,"description":"[] creates six consecutive buckets across the observation window (fewer for windows shorter than six seconds). Use [] for initial triage; explicit windows allow focused follow-up comparisons."},
-        "group_by":{"type":"string","description":"Observed categorical field such as http_route; empty combines all matching events."}}),
+        "group_by":{"type":"string","description":"Observed categorical field from schema discovery, such as a route or endpoint field; empty combines all matching events."}}),
     tool("compare_dependency", "Compare a chosen dependency operation when relevant to the current hypothesis. Measures duration per operation AND operations per incoming parent RPC across the SAME time windows using population metrics. "
          "Use scope_id returned by discover_schema(backend=dependencies); all service, dependency and parent RPC labels are resolved automatically. "
          "[] windows summarizes the whole observation window; choose explicit intervals to compare changes. The tool returns measurements, not a root-cause label.", {
@@ -81,7 +81,7 @@ TOOLS += [
         "service": {"type": "string"}, "metric": {"type": "string"}, **TIMES}),
     tool("aggregate_logs", "Reliable population count, numeric sum or weighted mean over chosen windows in Loki. "
          "Prefer this over writing LogQL for comparisons. Choose explicit windows to compare changes; [] summarizes the whole observation window. "
-         "Choose event/measure/filters from schema discovery. Fields like http_route go in filters, not stream selectors. "
+         "Choose event/measure/filters from schema discovery. Parsed request fields go in filters, not stream selectors. "
          "mean of a count field measures work per event; mean duration_ms measures event latency. Units are those of the selected field.", {
         "service": {"type": "string"}, "event": {"type": "string", "description": "Exact event name or empty for all events."},
         "filters": FILTERS, "measure": {"type": "string", "description": "Numeric parsed field for sum/mean; empty for count."},

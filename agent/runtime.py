@@ -101,7 +101,9 @@ class Investigation(RunHooks):
 
     def prepare_input(self, call):
         turn = len(self.usage) + 1
-        self.finalizing = turn == self.max_turns
+        # Report one turn early while a numerical repair is still available.
+        reserve = 1 if self.measurement_retries < 1 and self.max_turns > 2 else 0
+        self.finalizing = turn >= self.max_turns - reserve
         call.agent.model_settings.tool_choice = 'none' if self.finalizing else 'auto'
         budget = f'\nModel turn {turn}/{self.max_turns}. '
         budget += ('FINAL REPORT: tools are disabled. Use existing evidence and state uncertainty.' if self.finalizing else

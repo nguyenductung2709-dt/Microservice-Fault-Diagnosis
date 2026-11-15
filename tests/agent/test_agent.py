@@ -189,6 +189,13 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(metadata['backend_queries'], 1)
         self.assertEqual(json.loads((self.output / 'diagnosis.json').read_text())['classification'], 'inconclusive')
 
+    def test_report_is_requested_one_turn_early_to_leave_room_for_a_repair(self):
+        client = FakeModel([call(), message('Insufficient evidence [query:1]')])
+        diagnose(self.monitoring, self.output, model=client, max_turns=3, tracing=False)
+        self.assertEqual(client.choices, ['auto', 'none'])
+        self.assertIn('FINAL REPORT', client.requests[1]['system_instructions'])
+        self.assertIn('Model turn 2/3', client.requests[1]['system_instructions'])
+
     def test_model_ignoring_final_turn_cannot_execute_more_queries(self):
         client = FakeModel([call(), call(query='other', start_utc=self.context['start_utc'],
                                       end_utc=self.context['end_utc'], step_seconds=10, limit=3)])

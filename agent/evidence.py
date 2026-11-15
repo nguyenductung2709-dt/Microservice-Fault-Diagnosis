@@ -195,7 +195,8 @@ class Comparison(BaseModel):
             before = [row for row in rows if row['label'] == self.baseline]
             after = [row for row in rows if row['label'] == self.compared]
             if len(before) != 1 or len(after) != 1 or self.baseline == self.compared:
-                return 'Select two distinct, unambiguous window labels from the cited result.'
+                return ('Select two distinct, unambiguous window labels from the cited result. '
+                        f"Available labels: {[row['label'] for row in rows][:24]}")
             before, after = before[0], after[0]
             if unix_ns(before['end_utc']) > unix_ns(after['start_utc']):
                 return 'Numerical comparison windows must be chronological and disjoint.'

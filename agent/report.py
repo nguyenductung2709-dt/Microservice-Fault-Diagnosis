@@ -24,8 +24,8 @@ class Diagnosis(BaseModel):
                     'healthy: relevant population evidence over time supports normal performance for the reported symptom. '
                     'inconclusive: insufficient coverage, reference or measurements. Success-only evidence cannot rule out a latency incident.')
     summary: str
-    mechanism: str = Field(description='Explain the supported cause in your own words, or state what remains unresolved. There is no fixed list of causes.')
-    localized_service: str = Field(default='', description='Service implicated by the evidence; empty if unknown. Distinguish the affected entrypoint from the service implicated in the cause.')
+    mechanism: str = Field(description='Explain the supported cause in your own words at the deepest level the evidence supports, or state what remains unresolved. There is no fixed list of causes.')
+    localized_service: str = Field(default='', description='Most specific component implicated in the cause: a service, or a dependency it calls (such as a database, cache or downstream call) when the evidence points there; empty if unknown. Name where the cause is, not where the symptom was observed, unless the evidence places the cause in the entrypoint itself.')
     confidence: Literal['low', 'medium', 'high']
     affected_requests: list[str]
     claims: list[Claim] = Field(min_length=1)
