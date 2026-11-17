@@ -285,17 +285,17 @@ fault strengths/timings are still needed to evaluate generalization.
 
 ## Results dashboard and live demo
 
-Build an interactive results page from saved evaluations (leaderboard of agents and
-baselines, mechanism accuracy, a per-problem matrix, and an expandable replay of every run):
+Build an interactive results page from the test-set evaluation: the headline result,
+agent vs monitoring methods with 95% ranges, a per-problem matrix, the held-out
+collection check, every agent miss with the judge's reason, and a replay of every run:
 
 ```sh
-.venv/bin/python -B agent/dashboard.py experiments/artifacts/evaluations/* \
-    --name c64f78f86ad8="Agent (frozen)" --output results/dashboard.html
+.venv/bin/python -B agent/dashboard.py experiments/artifacts/evaluations/test-set --output results/dashboard.html
 open results/dashboard.html
 ```
 
-Runs are grouped by agent source fingerprint and model, so evaluations with other models
-appear as separate rows. Costs use `agent/model_prices.json` (USD per million tokens);
+The test set (`experiments/artifacts/tests/`, 35 validated cases from test collections 1-4)
+is evaluated with `agent/evaluate.py run experiments/artifacts/tests/2026* --repeat 3`. Costs use `agent/model_prices.json` (USD per million tokens);
 models without prices show exact token counts only. The replay shows the agent's input,
 each query with a result preview, and the final diagnosis; model reasoning is stored
 encrypted and is not shown.

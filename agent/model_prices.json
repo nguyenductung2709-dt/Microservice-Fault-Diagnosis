@@ -1,4 +1,8 @@
 {
-  "_comment": "USD per million tokens. Fill in from your provider's current price list; null hides cost and shows tokens only. cached_input applies to cached prompt tokens and falls back to input.",
-  "gpt-6-luna": {"input": null, "cached_input": null, "output": null}
+  "_comment": "USD per million tokens. Fill in from your provider's current price list; null hides cost and shows tokens only. cached_input applies to cached prompt tokens and falls back to input. gpt-6-luna: third-party listed rates as of 2026-11-17; verify on the provider billing page.",
+  "gpt-6-luna": {
+    "input": 0.1,
+    "cached_input": 0.01,
+    "output": 0.5
+  }
 }

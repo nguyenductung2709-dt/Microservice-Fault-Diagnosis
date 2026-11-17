@@ -5,8 +5,7 @@ Reads each evaluation folder's runs, scores (summary.json, judgements.json,
 review.json) and per-run metadata, then embeds them in one HTML page. Costs
 are computed only for models listed in a price file; otherwise tokens are shown.
 
-    .venv/bin/python -B agent/dashboard.py experiments/artifacts/evaluations/* \\
-        --name b157f9b6d60d="Agent without strategy guidance" --output results/dashboard.html
+    .venv/bin/python -B agent/dashboard.py experiments/artifacts/evaluations/tests --output results/dashboard.html
 """
 
 import argparse
@@ -16,8 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = Path(__file__).with_name('dashboard_template.html')
-MONITOR_NAMES = {'monitor-anomaly': 'Baseline: most-anomalous service', 'monitor-alerts': 'Baseline: alert rules',
-                 'monitor-correlation': 'Baseline: correlation ranking'}
+MONITOR_NAMES = {'monitor-alerts': 'Alert rules', 'monitor-correlation': 'Correlation ranking'}
+# The most-anomalous-service baseline only localizes and never names a mechanism,
+# so its cause score is zero by construction; it is kept in summaries, not shown here.
+HIDDEN_MODES = {'monitor-anomaly'}
 
 
 def load_json(path, default=None):
@@ -34,11 +35,9 @@ def variant(row, names):
     if mode in MONITOR_NAMES:
         return MONITOR_NAMES[mode], 'baseline'
     sha = (row.get('source_sha256') or '')[:12]
-    model = row.get('model') or 'unknown model'
     if sha in names:
-        return f'{names[sha]} · {model}', 'agent'
-    label = {'structured': 'Agent', 'native': 'Agent (native queries only)'}.get(mode, f'Agent snapshot {sha}')
-    return f'{label} · {model}', 'agent'
+        return names[sha], 'agent'
+    return {'structured': 'Agent', 'native': 'Agent (native queries only)'}.get(mode, f'Agent snapshot {sha}'), 'agent'
 
 
 def replay(output, preview_chars=320):
@@ -71,15 +70,23 @@ def replay(output, preview_chars=320):
 
 
 def collect(folders, names):
-    runs, evaluations, seen_monitors = [], [], set()
+    runs, evaluations, seen_monitors, stats = [], [], set(), {}
     for folder in folders:
         summary = load_json(folder / 'summary.json')
         if not summary:
             continue
         judgements = load_json(folder / 'judgements.json', {})
         evaluations.append(folder.name)
+        for mode, splits in summary.get('by_split', {}).items():
+            if mode in HIDDEN_MODES:
+                continue
+            test = splits.get('test', {})
+            label = MONITOR_NAMES.get(mode) or {'structured': 'Agent', 'native': 'Agent (native queries only)'}.get(mode)
+            if label and label not in stats and test.get('ci95_by_mechanism'):
+                stats[label] = {'mechanism_ci': test['ci95_by_mechanism'].get('fault_mechanism_correct'),
+                                'service_ci': test['ci95_by_mechanism'].get('service_localized')}
         for row in summary['runs']:
-            if row.get('experiment_validation_passed') is False:
+            if row.get('experiment_validation_passed') is False or row['mode'] in HIDDEN_MODES:
                 continue
             if row['mode'] in MONITOR_NAMES:
                 key = (row['case'], row['mode'])
@@ -98,6 +105,7 @@ def collect(folders, names):
                 'model': row.get('model') if kind == 'agent' else None,
                 'source': (row.get('source_sha256') or '')[:12] or None,
                 'case': Path(row['case']).name, 'scenario': row['scenario'], 'split': row.get('split'),
+                'collection': row.get('collection'), 'expected_mechanism': row.get('expected_mechanism'),
                 'expected': row['expected_classification'], 'classification': row.get('classification'),
                 'status': row.get('status'), 'incident_correct': row['incident_correct'],
                 'service_correct': row.get('localization_service_auto'),
@@ -120,7 +128,7 @@ def collect(folders, names):
                 'claims': [{'kind': c.get('kind'), 'text': c.get('text'), 'queries': c.get('query_ids', [])}
                            for c in report.get('claims', [])],
             })
-    return runs, evaluations
+    return runs, evaluations, stats
 
 
 def main():
@@ -133,9 +141,9 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'results/dashboard.html')
     args = parser.parse_args()
     names = dict(item.split('=', 1) for item in args.name)
-    runs, evaluations = collect([f for f in args.evaluations if f.is_dir()], names)
+    runs, evaluations, stats = collect([f for f in args.evaluations if f.is_dir()], names)
     prices = {k: v for k, v in load_json(args.prices, {}).items() if not k.startswith('_')}
-    data = {'runs': runs, 'evaluations': evaluations, 'prices': prices}
+    data = {'runs': runs, 'evaluations': evaluations, 'prices': prices, 'stats': stats}
     page = TEMPLATE.read_text().replace('/*DASHBOARD_DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/'))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(page)

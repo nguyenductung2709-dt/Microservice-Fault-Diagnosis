@@ -11,7 +11,7 @@
   --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
   --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
   --series-1: #2a78d6; --series-2: #eb6834;
-  --seq-1: #cde2fb; --seq-2: #9ec5f4; --seq-3: #6da7ec; --seq-4: #2a78d6; --seq-5: #184f95;
+  --seq-0: #f0efec; --seq-1: #cde2fb; --seq-2: #9ec5f4; --seq-3: #6da7ec; --seq-4: #2a78d6; --seq-5: #184f95;
   --good: #006300; --critical: #d03b3b; --muted-fill: #f0efec;
 }
 @media (prefers-color-scheme: dark) {
@@ -21,7 +21,7 @@
     --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
     --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
     --series-1: #3987e5; --series-2: #d95926;
-    --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #9ec5f4;
+    --seq-0: #2c2c2a; --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #9ec5f4;
     --good: #0ca30c; --critical: #e66767; --muted-fill: #383835;
   }
 }
@@ -31,95 +31,147 @@
   --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
   --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
   --series-1: #3987e5; --series-2: #d95926;
-  --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #9ec5f4;
+  --seq-0: #2c2c2a; --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #9ec5f4;
   --good: #0ca30c; --critical: #e66767; --muted-fill: #383835;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text-primary);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
-h1 { font-size: 22px; margin: 0 0 4px; }
-h2 { font-size: 16px; margin: 0 0 4px; }
-p.sub { color: var(--text-secondary); margin: 0 0 16px; }
-.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-top: 16px; }
-.note { color: var(--text-muted); font-size: 12px; margin-top: 8px; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
-.filters label { color: var(--text-secondary); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
-select, button { font: inherit; color: var(--text-primary); background: var(--surface-1);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 16px 72px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 18px; margin: 0 0 4px; }
+h3 { font-size: 14px; margin: 0 0 4px; color: var(--text-secondary); }
+p { margin: 0 0 10px; }
+.lede { color: var(--text-secondary); max-width: 760px; }
+.sub { color: var(--text-secondary); margin: 0 0 14px; max-width: 760px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-top: 18px; }
+.note { color: var(--text-muted); font-size: 13px; margin-top: 10px; }
+.toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+select, button { font: inherit; font-size: 14px; color: var(--text-primary); background: var(--surface-1);
   border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
 button { cursor: pointer; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
-.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.filters label { color: var(--text-secondary); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+
+/* Headline */
+.hero > *, .tiles > *, .card { min-width: 0; }
+.hero { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 18px; margin-top: 22px; }
+.hero-main { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+.hero-main .big { font-size: 56px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.hero-main .vs { margin-top: 14px; display: flex; gap: 22px; flex-wrap: wrap; color: var(--text-secondary); }
+.hero-main .vs b { color: var(--text-primary); font-size: 22px; font-variant-numeric: tabular-nums; }
+.tiles { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
 .tile .label { color: var(--text-secondary); font-size: 13px; }
-.tile .value { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.tile .value { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .tile .detail { color: var(--text-muted); font-size: 12px; }
+
+/* Charts and tables */
+.legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--text-secondary); font-size: 13px; margin: 2px 0 10px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+svg text { fill: var(--text-secondary); font-size: 13px; }
+svg text.strong { fill: var(--text-primary); font-weight: 600; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
-th { color: var(--text-secondary); font-weight: 600; font-size: 12px; white-space: nowrap; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
 td.num, th.num { text-align: right; white-space: nowrap; }
-tr.method-agent td:first-child { font-weight: 600; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-.legend { display: flex; gap: 16px; color: var(--text-secondary); font-size: 12px; margin: 4px 0 8px; }
-svg text { fill: var(--text-secondary); font-size: 12px; }
-.tooltip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
-  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.15); max-width: 320px; display: none; z-index: 10; }
-.heat td.cell { text-align: center; font-weight: 600; min-width: 72px; border: 2px solid var(--surface-1); border-radius: 4px; }
-.heat td.cell.empty { background: var(--muted-fill); color: var(--text-muted); font-weight: 400; }
+.desc { color: var(--text-muted); font-size: 13px; }
+.matrix td.cell { text-align: center; font-weight: 600; min-width: 92px; border: 3px solid var(--surface-1); border-radius: 6px; vertical-align: middle; }
+.matrix tr.group td { background: none; color: var(--text-secondary); font-weight: 600; font-size: 13px; padding-top: 16px; border-bottom: 1px solid var(--axis); }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; white-space: nowrap; }
 .ok { color: var(--good); font-weight: 600; }
 .bad { color: var(--critical); font-weight: 600; }
 .na { color: var(--text-muted); }
+.tooltip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15); max-width: 340px; display: none; z-index: 10; }
+
+/* Misses */
+details > summary { cursor: pointer; padding: 6px 0; }
+.miss { border-top: 1px solid var(--grid); padding: 10px 0; }
+.miss:first-child { border-top: 0; }
+.miss .said { margin: 4px 0; }
+.miss .why { color: var(--text-secondary); font-size: 14px; }
+
+/* Runs */
 tr.run { cursor: pointer; }
 tr.run:hover td { background: var(--surface-2); }
 tr.detail td { background: var(--surface-2); }
 .detail-body { display: grid; gap: 12px; }
-.detail-body h3 { font-size: 13px; margin: 0 0 4px; color: var(--text-secondary); }
-.box { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; }
-.step { border-left: 2px solid var(--axis); padding: 4px 0 6px 10px; margin-left: 4px; }
+.box { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; font-size: 14px; }
+.step { border-left: 2px solid var(--axis); padding: 4px 0 6px 10px; margin-left: 4px; font-size: 14px; }
 .step code { font-size: 12px; word-break: break-word; }
 .step .preview { color: var(--text-muted); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
-.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-@media (max-width: 640px) { .tile .value { font-size: 24px; } }
+dl.glossary { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dl.glossary dt { font-weight: 600; }
+dl.glossary dd { margin: 0; color: var(--text-secondary); }
+@media (max-width: 760px) {
+  .hero { grid-template-columns: minmax(0,1fr); }
+  .card { padding: 16px; }
+  .hero-main .vs { gap: 14px; }
+  .hero-main .big { font-size: 44px; }
+  dl.glossary { grid-template-columns: 1fr; }
+  dl.glossary dd { margin-bottom: 6px; }
+}
 </style>
 </head>
 <body>
 <main>
   <div class="toolbar">
     <div>
-      <h1>RCA agent results</h1>
-      <p class="sub">Held-out evaluation of the root-cause analysis agent against monitoring baselines, built from saved evaluation runs.</p>
+      <h1>Can an AI agent find why a microservice app slowed down?</h1>
+      <p class="lede" id="lede"></p>
     </div>
     <button id="theme" type="button" aria-label="Toggle light or dark theme">Theme</button>
   </div>
 
-  <div class="filters" id="filters"></div>
-  <div class="tiles" id="tiles"></div>
+  <div class="hero" id="hero"></div>
 
   <section class="card">
-    <h2>Leaderboard</h2>
-    <p class="sub">Faults: the healthy/degraded call, the service and exact component holding the cause, and the mechanism (why). Controls: whether the method avoided a false alarm. Agents ran each case several times; baselines are deterministic and ran once.</p>
-    <div class="scroll"><table id="leaderboard"></table></div>
-    <p class="note" id="cost-note"></p>
-  </section>
-
-  <section class="card">
-    <h2>Mechanism accuracy on fault cases</h2>
-    <div class="legend"><span><span class="swatch" style="background:var(--series-1)"></span>Agent</span><span><span class="swatch" style="background:var(--series-2)"></span>Monitoring baseline</span></div>
+    <h2>Who names the right cause?</h2>
+    <p class="sub">Share of fault runs where the method named the correct mechanism, for example "duplicate calls" rather than just "search is slow". The whisker is the 95% range when whole fault types are resampled, so it reflects how few distinct fault types there are.</p>
+    <div class="legend"><span><span class="swatch" style="background:var(--series-1)"></span>AI agent</span><span><span class="swatch" style="background:var(--series-2)"></span>Monitoring method</span></div>
     <div id="bars"></div>
-    <details><summary class="note">Table view</summary><div class="scroll"><table id="bars-table"></table></div></details>
+    <div class="scroll"><table id="methods"></table></div>
   </section>
 
   <section class="card">
-    <h2>By problem</h2>
-    <p class="sub">Share of runs correct. Fault problems count the right mechanism; the control counts no false alarm.</p>
-    <div class="scroll"><table class="heat" id="heat"></table></div>
+    <h2>Which problems can each method handle?</h2>
+    <p class="sub">Each cell counts correct runs for that problem. For faults, correct means naming the right mechanism. For healthy controls, correct means <em>not</em> raising a false alarm. The agent ran every case 3 times; monitoring methods are fixed rules and ran once.</p>
+    <div class="scroll"><table class="matrix" id="matrix"></table></div>
   </section>
 
   <section class="card">
-    <div class="toolbar"><h2>Runs</h2><div class="filters" id="run-filters" style="margin-top:0"></div></div>
-    <p class="sub">Click a run to replay the investigation: the input the agent received, each query and a preview of its result, then the diagnosis. Model reasoning is stored encrypted, so the replay shows actions and results.</p>
+    <h2>Does it hold on cases never used during development?</h2>
+    <p class="sub">The test cases were recorded in collections. Failures on collections 1 and 2 guided improvements to the agent. Collection 3 was recorded afterwards and never used for tuning. Collection 4 is a fault family invented after the agent was frozen, so the agent had never seen anything like it.</p>
+    <div class="scroll"><table id="collections"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>When the agent is wrong</h2>
+    <p class="sub" id="miss-intro"></p>
+    <div id="misses"></div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar"><h2>Explore every investigation</h2><div class="filters" id="run-filters"></div></div>
+    <p class="sub">Click a row to replay it: the text the agent received, each query it chose and a preview of the result, its diagnosis, and the judge's verdict.</p>
     <div class="scroll"><table id="runs"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>How to read this</h2>
+    <dl class="glossary">
+      <dt>Case</dt><dd>One recorded incident window (about 6 minutes) from the hotel-booking testbed. Each case is either an injected fault or a healthy control.</dd>
+      <dt>Agent input</dt><dd>Only text: a vague symptom ("requests to /hotels appeared slower") and a time window. The agent must query metrics, logs and traces itself; no data is handed to it.</dd>
+      <dt>Right service</dt><dd>The first service the method blames is the one holding the fault.</dd>
+      <dt>Right cause</dt><dd>The method names the fault mechanism. Agent answers are graded by an LLM judge that sees only the expected answer and the final diagnosis; monitoring methods by rule.</dd>
+      <dt>False alarm</dt><dd>Reporting an incident in a healthy control case.</dd>
+      <dt>Monitoring methods</dt><dd><b>Alert rules</b>: fixed thresholds (errors, CPU throttling, CPU usage at least doubled, doubled latency or dependency time, tripled dependency calls); reports the loudest alert, using a cause-naming alert on the same service when the loudest is plain latency. <b>Correlation ranking</b>: the signal whose curve best matches user latency. Both are our simplified versions of standard monitoring practice, not commercial tools.</dd>
+      <dt>Limitations</dt><dd>Few distinct fault types, all designed by us on one testbed; variants of one fault are not independent tests. The judge is from the same model family as the agent.</dd>
+    </dl>
+    <p class="note" id="footnote"></p>
   </section>
 </main>
 <div class="tooltip" id="tooltip" role="tooltip"></div>
@@ -128,15 +180,34 @@ const DATA = /*DASHBOARD_DATA*/null;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
-const frac = (a, b) => b ? `${a}/${b} (${pct(a, b)})` : '–';
+const of = (a, b) => b ? `${a} of ${b}` : '–';
 const fmtInt = (n) => n == null ? '–' : Math.round(n).toLocaleString();
-const state = { split: 'test', evaluations: new Set(DATA.evaluations), method: 'all', scenario: 'all', open: new Set() };
+const dark = () => getComputedStyle(document.documentElement).colorScheme === 'dark';
 
-// Theme toggle wins over the OS preference both ways.
+// Plain-language names for fault mechanisms and controls.
+const PROBLEMS = {
+  database_latency:     ['Slow database connection', 'Extra network delay to the profile database'],
+  dependency_latency:   ['Slow cache connection', 'Extra network delay to the rate cache; one variant adds a misleading CPU spike elsewhere'],
+  cache_churn:          ['Cache keeps being cleared', 'Cache entries are deleted, so requests fall through to the database'],
+  cpu_throttling:       ['CPU limit', 'The frontend gets a small CPU budget and is throttled'],
+  extra_computation:    ['Slow code (new family)', 'Geo does extra CPU work per lookup, like a bad deploy; nothing is throttled'],
+  call_amplification:   ['Duplicate calls', 'Search calls the rate service several times per request; each call stays fast'],
+  lock_contention:      ['Waiting on a lock', 'Reservation requests queue on a slow critical section; CPU and dependencies look normal'],
+  healthy:              ['Nothing wrong', 'No change at all'],
+  no_user_impact:       ['Unrelated CPU spike', 'A CPU spike in a service users do not depend on'],
+  workload_composition: ['Traffic mix changed', 'Different requests arrive; latency shifts but nothing is broken'],
+};
+const ORDER = Object.keys(PROBLEMS);
+const problem = (r) => PROBLEMS[r.expected_mechanism]?.[0] ?? r.scenario;
+const AGENT = 'Agent';
+const runs = DATA.runs.filter((r) => r.split === 'test');
+const methods = [...new Set(runs.map((r) => r.method))]
+  .sort((a, b) => (a === AGENT ? -1 : b === AGENT ? 1 : 0) || score(b).rate - score(a).rate);
+const state = { method: 'all', problem: 'all', outcome: 'all', open: new Set() };
+
 try { const t = localStorage.getItem('rca-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 $('theme').onclick = () => {
-  const dark = getComputedStyle(document.documentElement).colorScheme === 'dark';
-  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  document.documentElement.dataset.theme = dark() ? 'light' : 'dark';
   try { localStorage.setItem('rca-theme', document.documentElement.dataset.theme); } catch (e) {}
 };
 
@@ -146,184 +217,209 @@ function cost(run) {
   const cached = run.cached_input_tokens || 0;
   return ((run.input_tokens - cached) * price.input + cached * (price.cached_input ?? price.input) + run.output_tokens * price.output) / 1e6;
 }
+const correct = (r) => r.expected === 'healthy' ? r.incident_correct : !!r.mechanism_correct;
 
-function selected() {
-  return DATA.runs.filter((r) => (state.split === 'all' || r.split === state.split) && state.evaluations.has(r.evaluation));
+function score(method) {
+  const rs = runs.filter((r) => r.method === method);
+  const faults = rs.filter((r) => r.expected === 'degraded'), controls = rs.filter((r) => r.expected === 'healthy');
+  const mech = faults.filter((r) => r.mechanism_correct).length;
+  const costs = rs.map(cost).filter((c) => c != null);
+  const avg = (k) => rs.length ? rs.reduce((s, r) => s + (r[k] || 0), 0) / rs.length : null;
+  return { rs, n: rs.length, faults: faults.length, mech, rate: faults.length ? mech / faults.length : 0,
+    svc: faults.filter((r) => r.service_correct).length, cls: rs.filter((r) => r.incident_correct).length,
+    controls: controls.length, alarms: controls.filter((r) => r.classification === 'degraded').length,
+    cost: costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : null,
+    secs: avg('elapsed_seconds'), calls: avg('tool_calls'), cases: new Set(rs.map((r) => r.case)).size };
 }
 
-function metrics(runs) {
-  const faults = runs.filter((r) => r.expected === 'degraded');
-  const controls = runs.filter((r) => r.expected === 'healthy');
-  const mech = faults.filter((r) => r.mechanism_correct != null);
-  const costs = runs.map(cost).filter((c) => c != null);
-  const agentRuns = runs.filter((r) => r.kind === 'agent');
-  const avg = (key) => agentRuns.length ? agentRuns.reduce((s, r) => s + (r[key] || 0), 0) / agentRuns.length : null;
-  return {
-    n: runs.length, cls: runs.filter((r) => r.incident_correct).length,
-    faults: faults.length, svc: faults.filter((r) => r.service_correct).length,
-    comp: faults.filter((r) => r.component_correct).length,
-    mechN: mech.length, mech: mech.filter((r) => r.mechanism_correct).length,
-    controls: controls.length, controlOk: controls.filter((r) => r.incident_correct).length,
-    inTok: avg('input_tokens'), outTok: avg('output_tokens'), turns: avg('turns'), secs: avg('elapsed_seconds'),
-    cost: costs.length === runs.length && costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : null,
-    kind: runs[0]?.kind,
-  };
-}
-
-function byMethod(runs) {
-  const groups = new Map();
-  for (const r of runs) { if (!groups.has(r.method)) groups.set(r.method, []); groups.get(r.method).push(r); }
-  return [...groups.entries()].map(([method, rs]) => ({ method, ...metrics(rs) }))
-    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'agent' ? -1 : 1) || (b.mech / (b.mechN || 1)) - (a.mech / (a.mechN || 1)));
-}
-
-function renderFilters() {
-  const splits = ['test', 'dev', 'all'];
-  $('filters').innerHTML = `<label>Split <select id="split">${splits.map((s) => `<option ${s === state.split ? 'selected' : ''}>${s}</option>`).join('')}</select></label>` +
-    DATA.evaluations.map((e) => `<label><input type="checkbox" data-eval="${esc(e)}" ${state.evaluations.has(e) ? 'checked' : ''}> ${esc(e)}</label>`).join('');
-  $('split').onchange = (e) => { state.split = e.target.value; render(); };
-  document.querySelectorAll('[data-eval]').forEach((box) => box.onchange = () => {
-    box.checked ? state.evaluations.add(box.dataset.eval) : state.evaluations.delete(box.dataset.eval); render();
-  });
-}
-
-function renderTiles(rows) {
-  const agents = rows.filter((r) => r.kind === 'agent' && r.mechN);
-  const bases = rows.filter((r) => r.kind === 'baseline' && r.mechN);
-  const best = (list) => list.slice().sort((a, b) => b.mech / b.mechN - a.mech / a.mechN)[0];
-  const a = best(agents), b = best(bases);
+function renderHero() {
+  const a = score(AGENT), base = methods.filter((m) => m !== AGENT).map((m) => ({ m, ...score(m) }));
+  const best = base.slice().sort((x, y) => y.rate - x.rate)[0];
+  const faultCases = new Set(runs.filter((r) => r.expected === 'degraded').map((r) => r.case)).size;
+  $('lede').textContent = `${a.cases} recorded incidents from a hotel-booking microservice app (${faultCases} with an injected fault, ` +
+    `${a.cases - faultCases} healthy). The agent gets only a one-line symptom and a time window and must investigate metrics, logs and traces on its own. ` +
+    `It is compared with two standard monitoring methods on exactly the same cases.`;
   const tile = (label, value, detail) => `<div class="tile"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div></div>`;
-  $('tiles').innerHTML =
-    tile('Best agent: mechanism', a ? pct(a.mech, a.mechN) : '–', a ? `${esc(a.method)} · ${a.mech}/${a.mechN} fault runs` : 'no agent runs selected') +
-    tile('Best baseline: mechanism', b ? pct(b.mech, b.mechN) : '–', b ? `${esc(b.method)} · ${b.mech}/${b.mechN}` : 'no baseline runs selected') +
-    tile('Runs shown', fmtInt(rows.reduce((s, r) => s + r.n, 0)), `${rows.length} methods · split ${state.split}`);
-}
-
-function renderLeaderboard(rows) {
-  const anyCost = rows.some((r) => r.cost != null);
-  $('leaderboard').innerHTML = `<thead><tr><th>Method</th><th class="num">Runs</th><th class="num">Healthy/degraded</th><th class="num">Service</th><th class="num">Component</th><th class="num">Mechanism</th><th class="num">Control: no false alarm</th><th class="num">Avg input tokens</th><th class="num">Avg output tokens</th><th class="num">Avg cost</th><th class="num">Avg turns</th><th class="num">Avg time</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr class="method-${r.kind}"><td>${esc(r.method)}</td><td class="num">${r.n}</td><td class="num">${frac(r.cls, r.n)}</td><td class="num">${frac(r.svc, r.faults)}</td><td class="num">${frac(r.comp, r.faults)}</td><td class="num">${frac(r.mech, r.mechN)}</td><td class="num">${frac(r.controlOk, r.controls)}</td>` +
-      (r.kind === 'agent' ? `<td class="num">${fmtInt(r.inTok)}</td><td class="num">${fmtInt(r.outTok)}</td><td class="num">${r.cost != null ? '$' + r.cost.toFixed(3) : '–'}</td><td class="num">${r.turns?.toFixed(1) ?? '–'}</td><td class="num">${r.secs != null ? Math.round(r.secs) + ' s' : '–'}</td>`
-        : `<td class="num na">–</td><td class="num na">–</td><td class="num na">$0</td><td class="num na">–</td><td class="num na">&lt;1 s</td>`) + `</tr>`).join('') + `</tbody>`;
-  $('cost-note').textContent = anyCost ? 'Cost uses the per-million-token prices in agent/model_prices.json.' :
-    'Cost is hidden until prices are filled in agent/model_prices.json; token counts are exact.';
+  $('hero').innerHTML = `<div class="hero-main"><div class="label">The agent named the right cause in</div>` +
+    `<div class="big">${pct(a.mech, a.faults)}</div><div class="desc">of fault investigations (${of(a.mech, a.faults)})</div>` +
+    `<div class="vs">${base.map((b) => `<span><b>${pct(b.mech, b.faults)}</b><br>${esc(b.m)}</span>`).join('')}</div></div>` +
+    `<div class="tiles">` +
+    tile('Right service', pct(a.svc, a.faults), `${of(a.svc, a.faults)} fault runs · best monitoring ${pct(Math.max(...base.map((b) => b.svc / b.faults * 100)), 100)}`) +
+    tile('False alarms', `${a.alarms} of ${a.controls}`, 'healthy-control runs flagged as incidents') +
+    tile('Cost per investigation', a.cost != null ? '$' + a.cost.toFixed(3) : fmtInt(a.rs.reduce((s, r) => s + r.input_tokens, 0) / a.n) + ' tok', a.cost != null ? `$${(a.cost * a.n).toFixed(2)} for all ${a.n} runs` : 'input tokens per run') +
+    tile('Time per investigation', a.secs ? Math.round(a.secs / 6) / 10 + ' min' : '–', `${Math.round(a.calls)} queries on average`) +
+    `</div>`;
 }
 
 const tip = $('tooltip');
-function showTip(event, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(event); }
-function moveTip(event) {
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(e); }
+function moveTip(e) {
   const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
-  tip.style.left = Math.min(event.clientX + pad, innerWidth - w - 8) + 'px';
-  tip.style.top = Math.min(event.clientY + pad, innerHeight - h - 8) + 'px';
+  tip.style.left = Math.min(e.clientX + pad, innerWidth - w - 8) + 'px';
+  tip.style.top = Math.min(e.clientY + pad, innerHeight - h - 8) + 'px';
 }
-function hideTip() { tip.style.display = 'none'; }
+const hideTip = () => { tip.style.display = 'none'; };
+function bindTips(root) {
+  root.querySelectorAll('[data-tip]').forEach((el) => { el.onmousemove = (e) => showTip(e, el.dataset.tip); el.onmouseleave = hideTip; });
+}
 
-function renderBars(rows) {
-  const data = rows.filter((r) => r.mechN);
-  const width = Math.min(920, $('bars').clientWidth || 900), labelW = Math.min(300, width * 0.38), barH = 18, gap = 12, top = 6;
-  const plotW = width - labelW - 56, height = top + data.length * (barH + gap) + 22;
+function renderBars() {
+  const rows = methods.map((m) => ({ m, ...score(m), ci: DATA.stats?.[m]?.mechanism_ci }));
+  const width = Math.max(280, Math.min(980, $('bars').clientWidth || 900));
+  const narrow = width < 520, labelW = narrow ? 112 : Math.min(190, width * 0.34), right = narrow ? 52 : 92, barH = 22, gap = 16, top = 4;
+  const plotW = width - labelW - right, height = top + rows.length * (barH + gap) + 24;
   const x = (v) => labelW + v * plotW;
-  let svg = `<svg width="${width}" height="${height}" role="img" aria-label="Mechanism accuracy by method">`;
-  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-    svg += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${height - 20}" stroke="var(--grid)" stroke-width="1"/>` +
+  let svg = `<svg width="${width}" height="${height}" role="img" aria-label="Share of fault runs with the right cause, by method">`;
+  for (const t of [0, .25, .5, .75, 1]) {
+    svg += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${height - 22}" stroke="var(--grid)"/>` +
       `<text x="${x(t)}" y="${height - 6}" text-anchor="middle">${t * 100}%</text>`;
   }
-  data.forEach((r, i) => {
-    const y = top + i * (barH + gap), v = r.mech / r.mechN, w = Math.max(v * plotW, 2);
-    const color = r.kind === 'agent' ? 'var(--series-1)' : 'var(--series-2)';
-    const label = r.method.length > 44 ? r.method.slice(0, 43) + '…' : r.method;
-    svg += `<text x="${labelW - 8}" y="${y + barH / 2 + 4}" text-anchor="end">${esc(label)}</text>` +
-      `<path d="M${labelW},${y} h${w - 4} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h-${w - 4} z" fill="${color}"/>` +
-      `<text x="${labelW + w + 6}" y="${y + barH / 2 + 4}" style="fill:var(--text-primary)">${pct(r.mech, r.mechN)}</text>` +
-      `<rect x="0" y="${y - gap / 2}" width="${width}" height="${barH + gap}" fill="transparent" data-i="${i}"/>`;
+  rows.forEach((r, i) => {
+    const y = top + i * (barH + gap), w = Math.max(r.rate * plotW, 2);
+    const color = r.m === AGENT ? 'var(--series-1)' : 'var(--series-2)';
+    const name = narrow ? ({'Correlation ranking': 'Correlation'}[r.m] ?? r.m) : r.m;
+    svg += `<text x="${labelW - 10}" y="${y + barH / 2 + 5}" text-anchor="end" class="${r.m === AGENT ? 'strong' : ''}">${esc(name)}</text>`;
+    svg += w > 6 ? `<path d="M${labelW},${y} h${w - 4} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h-${w - 4} z" fill="${color}"/>`
+                 : `<rect x="${labelW}" y="${y}" width="2" height="${barH}" fill="${color}"/>`;
+    if (r.ci && r.ci.high > r.ci.low) {
+      const cy = y + barH / 2;
+      svg += `<line x1="${x(r.ci.low)}" x2="${x(r.ci.high)}" y1="${cy}" y2="${cy}" stroke="var(--text-primary)" stroke-width="1.5"/>` +
+        `<line x1="${x(r.ci.low)}" x2="${x(r.ci.low)}" y1="${cy - 5}" y2="${cy + 5}" stroke="var(--text-primary)" stroke-width="1.5"/>` +
+        `<line x1="${x(r.ci.high)}" x2="${x(r.ci.high)}" y1="${cy - 5}" y2="${cy + 5}" stroke="var(--text-primary)" stroke-width="1.5"/>`;
+    }
+    const labelX = Math.max(x(r.rate), r.ci ? x(r.ci.high) : 0) + 8;
+    svg += `<text x="${labelX}" y="${y + barH / 2 + 5}" class="strong">${pct(r.mech, r.faults)}</text>`;
+    const range = r.ci ? `<br>95% range: ${Math.round(r.ci.low * 100)}–${Math.round(r.ci.high * 100)}%` : '';
+    svg += `<rect x="0" y="${y - gap / 2}" width="${width}" height="${barH + gap}" fill="transparent" data-tip="${esc(`<b>${esc(r.m)}</b><br>Right cause: ${of(r.mech, r.faults)} fault runs${range}`)}"/>`;
   });
   $('bars').innerHTML = svg + '</svg>';
-  $('bars').querySelectorAll('rect[data-i]').forEach((hit) => {
-    const r = data[+hit.dataset.i];
-    hit.onmousemove = (e) => showTip(e, `<b>${esc(r.method)}</b><br>Mechanism correct: ${r.mech}/${r.mechN} (${pct(r.mech, r.mechN)})<br>Component: ${frac(r.comp, r.faults)}`);
-    hit.onmouseleave = hideTip;
-  });
-  $('bars-table').innerHTML = '<thead><tr><th>Method</th><th class="num">Mechanism correct</th></tr></thead><tbody>' +
-    data.map((r) => `<tr><td>${esc(r.method)}</td><td class="num">${frac(r.mech, r.mechN)}</td></tr>`).join('') + '</tbody>';
+  bindTips($('bars'));
+  $('methods').innerHTML = `<thead><tr><th>Method</th><th class="num">Right cause</th><th class="num">Right service</th><th class="num">Incident vs healthy</th><th class="num">False alarms</th><th class="num">Cost per run</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><td>${r.m === AGENT ? '<b>Agent</b>' : esc(r.m)}</td><td class="num">${of(r.mech, r.faults)} (${pct(r.mech, r.faults)})</td>` +
+      `<td class="num">${of(r.svc, r.faults)} (${pct(r.svc, r.faults)})</td><td class="num">${of(r.cls, r.n)}</td>` +
+      `<td class="num">${of(r.alarms, r.controls)}</td><td class="num">${r.m === AGENT ? (r.cost != null ? '$' + r.cost.toFixed(3) : '–') : '$0'}</td></tr>`).join('') + '</tbody>';
 }
 
-function heatStep(v) {
-  const steps = ['--seq-1', '--seq-2', '--seq-3', '--seq-4', '--seq-5'];
-  const i = Math.min(4, Math.floor(v * 5));
-  return { bg: `var(${steps[i]})`, ink: i >= 3 ? (getComputedStyle(document.documentElement).colorScheme === 'dark' ? '#0b0b0b' : '#ffffff') : 'var(--text-primary)' };
+function cellColor(v) {
+  const i = v === 0 ? 0 : Math.min(5, 1 + Math.floor(v * 4.999));
+  return { bg: `var(--seq-${i})`, ink: i >= 4 ? (dark() ? '#0b0b0b' : '#ffffff') : 'var(--text-primary)' };
 }
 
-function renderHeat(runs, rows) {
-  const scenarios = [...new Set(runs.map((r) => r.scenario))].sort();
-  const methods = rows.map((r) => r.method);
-  let html = '<thead><tr><th>Problem</th>' + methods.map((m) => `<th class="num">${esc(m.length > 26 ? m.slice(0, 25) + '…' : m)}</th>`).join('') + '</tr></thead><tbody>';
-  for (const s of scenarios) {
-    const sample = runs.find((r) => r.scenario === s);
-    html += `<tr><td>${esc(s)}<div class="note" style="margin:0">${sample.expected === 'healthy' ? 'control' : 'fault'}</div></td>`;
-    for (const m of methods) {
-      const rs = runs.filter((r) => r.scenario === s && r.method === m);
-      const ok = rs.filter((r) => r.expected === 'healthy' ? r.incident_correct : r.mechanism_correct).length;
-      if (!rs.length) { html += '<td class="cell empty">–</td>'; continue; }
-      const c = heatStep(ok / rs.length);
-      html += `<td class="cell" style="background:${c.bg};color:${c.ink}" data-tip="${esc(`<b>${s}</b><br>${m}<br>${ok}/${rs.length} runs correct`)}">${ok}/${rs.length}</td>`;
+function renderMatrix() {
+  const keys = ORDER.filter((k) => runs.some((r) => r.expected_mechanism === k));
+  const extra = [...new Set(runs.map((r) => r.expected_mechanism))].filter((k) => !keys.includes(k));
+  let html = `<thead><tr><th>Problem</th>${methods.map((m) => `<th class="num">${esc(m)}</th>`).join('')}</tr></thead><tbody>`;
+  for (const [title, isFault] of [['Faults: did it name the right cause?', true], ['Healthy controls: did it avoid a false alarm?', false]]) {
+    html += `<tr class="group"><td colspan="${methods.length + 1}">${title}</td></tr>`;
+    for (const k of [...keys, ...extra]) {
+      const rs = runs.filter((r) => r.expected_mechanism === k);
+      if (!rs.length || (rs[0].expected === 'degraded') !== isFault) continue;
+      const cases = new Set(rs.map((r) => r.case)).size;
+      const hidden = isFault && methods.filter((m) => m !== AGENT).every((m) => !rs.some((r) => r.method === m && correct(r)));
+      html += `<tr><td><b>${esc(PROBLEMS[k]?.[0] ?? k)}</b>${hidden ? '<span class="tag">no monitoring method names it</span>' : ''}` +
+        `<div class="desc">${esc(PROBLEMS[k]?.[1] ?? '')} · ${cases} case${cases > 1 ? 's' : ''}</div></td>`;
+      for (const m of methods) {
+        const mine = rs.filter((r) => r.method === m), ok = mine.filter(correct).length;
+        if (!mine.length) { html += '<td class="cell na">–</td>'; continue; }
+        const c = cellColor(ok / mine.length);
+        html += `<td class="cell" style="background:${c.bg};color:${c.ink}" data-tip="${esc(`<b>${esc(PROBLEMS[k]?.[0] ?? k)}</b> · ${esc(m)}<br>${ok} of ${mine.length} runs correct`)}">${ok}/${mine.length}</td>`;
+      }
+      html += '</tr>';
     }
-    html += '</tr>';
   }
-  $('heat').innerHTML = html + '</tbody>';
-  $('heat').querySelectorAll('td[data-tip]').forEach((cell) => {
-    cell.onmousemove = (e) => showTip(e, cell.dataset.tip); cell.onmouseleave = hideTip;
-  });
+  $('matrix').innerHTML = html + '</tbody>';
+  bindTips($('matrix'));
 }
 
-const mark = (v) => v == null ? '<span class="na">–</span>' : v ? '<span class="ok">✓ yes</span>' : '<span class="bad">✗ no</span>';
-
-function renderRuns(runs) {
-  const methods = [...new Set(runs.map((r) => r.method))], scenarios = [...new Set(runs.map((r) => r.scenario))].sort();
-  if (state.method !== 'all' && !methods.includes(state.method)) state.method = 'all';
-  if (state.scenario !== 'all' && !scenarios.includes(state.scenario)) state.scenario = 'all';
-  $('run-filters').innerHTML = `<label>Method <select id="f-method"><option value="all">all</option>${methods.map((m) => `<option ${m === state.method ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` +
-    `<label>Problem <select id="f-scenario"><option value="all">all</option>${scenarios.map((s) => `<option ${s === state.scenario ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>`;
-  $('f-method').onchange = (e) => { state.method = e.target.value; renderRuns(runs); };
-  $('f-scenario').onchange = (e) => { state.scenario = e.target.value; renderRuns(runs); };
-  const shown = runs.filter((r) => (state.method === 'all' || r.method === state.method) && (state.scenario === 'all' || r.scenario === state.scenario));
-  let html = '<thead><tr><th>Method</th><th>Problem</th><th>Case</th><th>Call</th><th>Service</th><th>Component</th><th>Mechanism</th><th class="num">Tokens in/out</th><th class="num">Cost</th></tr></thead><tbody>';
-  for (const r of shown) {
-    const c = cost(r), isOpen = state.open.has(r.id);
-    html += `<tr class="run" data-id="${esc(r.id)}" aria-expanded="${isOpen}"><td>${esc(r.method)}</td><td>${esc(r.scenario)}</td><td><code>${esc(r.case.slice(0, 16))}</code></td>` +
-      `<td>${r.incident_correct ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'} ${esc(r.classification ?? 'none')}</td>` +
-      `<td>${r.expected === 'healthy' ? '<span class="na">n/a</span>' : mark(r.service_correct)}</td><td>${r.expected === 'healthy' ? '<span class="na">n/a</span>' : mark(r.component_correct)}</td>` +
-      `<td>${r.expected === 'healthy' ? '<span class="na">n/a</span>' : mark(r.mechanism_correct)}${r.mechanism_source ? ` <span class="na">(${r.mechanism_source})</span>` : ''}</td>` +
-      `<td class="num">${r.kind === 'agent' ? fmtInt(r.input_tokens) + ' / ' + fmtInt(r.output_tokens) : '–'}</td><td class="num">${c != null ? '$' + c.toFixed(3) : '–'}</td></tr>`;
-    if (isOpen) html += `<tr class="detail"><td colspan="9">${detail(r)}</td></tr>`;
+function renderCollections() {
+  const cols = [...new Set(runs.map((r) => r.collection).filter((c) => c != null))].sort();
+  const used = { 1: 'Yes', 2: 'Yes', 3: 'No (held out)', 4: 'No (new fault family, added after freezing)' };
+  const base = methods.filter((m) => m !== AGENT);
+  let html = `<thead><tr><th>Collection</th><th>Used to improve the agent?</th><th class="num">Cases</th><th class="num">Agent: right cause</th>${base.map((m) => `<th class="num">${esc(m)}</th>`).join('')}<th class="num">Agent false alarms</th></tr></thead><tbody>`;
+  for (const c of cols) {
+    const rs = runs.filter((r) => r.collection === c);
+    const s = (m) => { const f = rs.filter((r) => r.method === m && r.expected === 'degraded'); return [f.filter((r) => r.mechanism_correct).length, f.length]; };
+    const [am, an] = s(AGENT), ctl = rs.filter((r) => r.method === AGENT && r.expected === 'healthy');
+    html += `<tr><td style="white-space:nowrap">Collection ${c}</td><td>${used[c] ?? '–'}</td><td class="num">${new Set(rs.map((r) => r.case)).size}</td>` +
+      `<td class="num"><b>${of(am, an)} (${pct(am, an)})</b></td>` +
+      base.map((m) => { const [k, n] = s(m); return `<td class="num">${of(k, n)}</td>`; }).join('') +
+      `<td class="num">${of(ctl.filter((r) => r.classification === 'degraded').length, ctl.length)}</td></tr>`;
   }
-  $('runs').innerHTML = html + '</tbody>';
+  $('collections').innerHTML = html + '</tbody>';
+}
+
+function renderMisses() {
+  const misses = runs.filter((r) => r.method === AGENT && !correct(r));
+  const faultMiss = misses.filter((r) => r.expected === 'degraded');
+  const rightPlace = faultMiss.filter((r) => r.service_correct).length;
+  $('miss-intro').textContent = misses.length
+    ? `${misses.length} of ${runs.filter((r) => r.method === AGENT).length} agent runs were wrong: ${faultMiss.length} fault runs without the right cause ` +
+      `(${rightPlace} of them still blamed the right service) and ${misses.length - faultMiss.length} false alarms. ` +
+      `Open a problem to see what the agent concluded and why the judge rejected it.`
+    : 'The agent was correct on every run.';
+  const groups = new Map();
+  for (const r of misses) { const k = problem(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  $('misses').innerHTML = [...groups.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => {
+    const total = runs.filter((r) => r.method === AGENT && problem(r) === k).length;
+    return `<details><summary><b>${esc(k)}</b> <span class="desc">${rs.length} of ${total} runs missed</span></summary>` +
+      rs.map((r) => `<div class="miss"><div class="said"><span class="desc">Agent concluded:</span> ${esc(r.expected === 'healthy' ? (r.summary || r.classification) : r.mechanism).slice(0, 420)}</div>` +
+        (r.judge_rationale ? `<div class="why"><span class="desc">Judge:</span> ${esc(r.judge_rationale)}</div>` : '') + `</div>`).join('') + `</details>`;
+  }).join('');
+}
+
+const mark = (v) => v == null ? '<span class="na">–</span>' : v ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>';
+
+function renderRuns() {
+  const problems = [...new Set(runs.map(problem))].sort((a, b) => ORDER.findIndex((k) => PROBLEMS[k][0] === a) - ORDER.findIndex((k) => PROBLEMS[k][0] === b));
+  const opt = (v, cur, label = v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+  $('run-filters').innerHTML =
+    `<label>Method <select id="f-method">${opt('all', state.method, 'All')}${methods.map((m) => opt(m, state.method)).join('')}</select></label>` +
+    `<label>Problem <select id="f-problem">${opt('all', state.problem, 'All')}${problems.map((p) => opt(p, state.problem)).join('')}</select></label>` +
+    `<label>Outcome <select id="f-outcome">${opt('all', state.outcome, 'All')}${opt('right', state.outcome, 'Correct')}${opt('wrong', state.outcome, 'Wrong')}</select></label>`;
+  $('f-method').onchange = (e) => { state.method = e.target.value; renderRuns(); };
+  $('f-problem').onchange = (e) => { state.problem = e.target.value; renderRuns(); };
+  $('f-outcome').onchange = (e) => { state.outcome = e.target.value; renderRuns(); };
+  const shown = runs.filter((r) => (state.method === 'all' || r.method === state.method) && (state.problem === 'all' || problem(r) === state.problem) &&
+    (state.outcome === 'all' || (state.outcome === 'right') === correct(r)));
+  let html = `<thead><tr><th>Method</th><th>Problem</th><th>Collection</th><th>Verdict</th><th>Service</th><th>Cause</th><th>Blamed</th><th class="num">Cost</th></tr></thead><tbody>`;
+  for (const r of shown) {
+    const c = cost(r), open = state.open.has(r.id), fault = r.expected === 'degraded';
+    html += `<tr class="run" data-id="${esc(r.id)}" aria-expanded="${open}"><td>${esc(r.method)}</td><td>${esc(problem(r))}</td><td class="num">${r.collection ?? '–'}</td>` +
+      `<td>${mark(r.incident_correct)} ${esc(r.classification ?? 'no answer')}</td>` +
+      `<td>${fault ? mark(r.service_correct) : '<span class="na">n/a</span>'}</td><td>${fault ? mark(r.mechanism_correct) : '<span class="na">n/a</span>'}</td>` +
+      `<td>${esc(r.localized || '–')}</td><td class="num">${c != null ? '$' + c.toFixed(3) : r.kind === 'baseline' ? '$0' : '–'}</td></tr>`;
+    if (open) html += `<tr class="detail"><td colspan="8">${detail(r)}</td></tr>`;
+  }
+  $('runs').innerHTML = html + (shown.length ? '' : '<tr><td colspan="8" class="na">No runs match these filters.</td></tr>') + '</tbody>';
   $('runs').querySelectorAll('tr.run').forEach((row) => row.onclick = () => {
-    const id = row.dataset.id; state.open.has(id) ? state.open.delete(id) : state.open.add(id); renderRuns(runs);
+    const id = row.dataset.id; state.open.has(id) ? state.open.delete(id) : state.open.add(id); renderRuns();
   });
 }
 
 function detail(r) {
   const parts = [];
-  if (r.input) parts.push(`<div><h3>Input the agent received</h3><div class="box">${esc(r.input)}</div></div>`);
-  if (r.steps?.length) {
-    parts.push(`<div><h3>Investigation replay (${r.steps.length} queries over ${r.turns} model turns)</h3>` + r.steps.map((s) =>
-      `<div class="step"><b>Turn ${s.turn}</b> · ${esc(s.query_id ?? '')} <code>${esc(s.tool)}</code> ${s.status === 'error' ? '<span class="bad">error</span>' : ''}<br>` +
-      `<code>${esc(s.arguments.length > 260 ? s.arguments.slice(0, 259) + '…' : s.arguments)}</code><div class="preview">${esc(s.preview)}</div></div>`).join('') + '</div>');
-  }
-  parts.push(`<div><h3>Diagnosis</h3><div class="box"><b>${esc(r.classification ?? 'no report')}</b>${r.confidence ? ' · confidence ' + esc(r.confidence) : ''}${r.localized ? ' · localized: ' + esc(r.localized) : ''}\n\n${esc(r.summary)}\n\n<b>Mechanism:</b> ${esc(r.mechanism)}${r.error ? '\n\n<b>Error:</b> ' + esc(r.error) : ''}</div></div>`);
-  if (r.claims?.length) parts.push(`<div><h3>Cited claims</h3><div class="box">${r.claims.map((c) => `• [${esc(c.kind)}] ${esc(c.text)} ${esc(c.queries.join(', '))}`).join('\n')}</div></div>`);
-  if (r.judge_rationale) parts.push(`<div><h3>Judge (${esc(r.mechanism_source)} verdict used)</h3><div class="box">${esc(r.judge_rationale)}</div></div>`);
+  if (r.kind === 'baseline') parts.push(`<div><h3>Answer (fixed rule over the exported metrics)</h3><div class="box">${esc(r.classification)} · blamed ${esc(r.localized || 'nothing')} · mechanism family ${esc(r.mechanism || 'unknown')}</div></div>`);
+  if (r.input) parts.push(`<div><h3>Text the agent received</h3><div class="box">${esc(r.input)}</div></div>`);
+  if (r.steps?.length) parts.push(`<details><summary><b>Investigation: ${r.steps.length} queries over ${r.turns} model turns</b></summary>` + r.steps.map((s) =>
+    `<div class="step"><b>Turn ${s.turn}</b> <code>${esc(s.tool)}</code> ${s.status === 'error' ? '<span class="bad">error</span>' : ''}<br>` +
+    `<code>${esc(s.arguments.length > 260 ? s.arguments.slice(0, 259) + '…' : s.arguments)}</code><div class="preview">${esc(s.preview)}</div></div>`).join('') + '</details>');
+  if (r.kind === 'agent') parts.push(`<div><h3>Diagnosis</h3><div class="box"><b>${esc(r.classification ?? 'no report')}</b>${r.confidence ? ' · confidence ' + esc(r.confidence) : ''}${r.localized ? ' · blamed ' + esc(r.localized) : ''}\n\n${esc(r.summary)}\n\n<b>Mechanism:</b> ${esc(r.mechanism)}${r.error ? '\n\n<b>Error:</b> ' + esc(r.error) : ''}</div></div>`);
+  if (r.judge_rationale) parts.push(`<div><h3>Judge</h3><div class="box">${esc(r.judge_rationale)}</div></div>`);
   return `<div class="detail-body">${parts.join('')}</div>`;
 }
 
-function render() {
-  const runs = selected(), rows = byMethod(runs);
-  renderTiles(rows); renderLeaderboard(rows); renderBars(rows); renderHeat(runs, rows); renderRuns(runs);
+function renderFootnote() {
+  const a = score(AGENT);
+  const model = runs.find((r) => r.method === AGENT)?.model;
+  $('footnote').textContent = `Agent model: ${model ?? 'unknown'}. Cost uses the per-million-token prices in agent/model_prices.json` +
+    `${a.cost == null ? ' (not filled in, so tokens are shown)' : ''}. Built from ${DATA.evaluations.join(', ')}.`;
 }
-renderFilters(); render();
-addEventListener('resize', () => renderBars(byMethod(selected())));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
-new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+function render() { renderHero(); renderBars(); renderMatrix(); renderCollections(); renderMisses(); renderRuns(); renderFootnote(); }
+render();
+addEventListener('resize', renderBars);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { renderBars(); renderMatrix(); });
+new MutationObserver(() => { renderBars(); renderMatrix(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 </script>
 </body>
 </html>
