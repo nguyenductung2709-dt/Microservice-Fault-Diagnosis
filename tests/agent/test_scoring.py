@@ -63,6 +63,9 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(localization('mongodb-profile', 'profile'), (True, False))
         self.assertEqual(localization('mongodb-profile', 'frontend, caused by profile'), (False, False))
         self.assertEqual(localization('memcached-rate', 'The rate cache (memcached)'), (True, True))
+        self.assertEqual(localization('geo', 'geo Nearby handler'), (True, True))
+        self.assertFalse(localization('geo', 'search, which calls geo')[0])
+        self.assertEqual(mechanism_family('extra_computation'), 'extra_computation')
         self.assertEqual(localization(None, 'review'), (None, None))
         self.assertEqual(first_service('mongodb-profile'), 'profile')
         self.assertIsNone(first_service('Not established'))
@@ -97,6 +100,16 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual((results['alerts']['classification'], results['alerts']['localized_service']), ('degraded', 'review'))
         self.assertEqual(results['anomaly']['classification'], 'healthy')
         self.assertEqual(results['correlation']['classification'], 'healthy')
+
+    def test_cpu_usage_alert_names_extra_computation(self):
+        busy = lambda i: (.6 if incident(i) else .05) * STEP
+        series = [*latency('http_server_request_duration_seconds', 'frontend', lambda i: 20.0 if incident(i) else 6.0, http_response_status_code='200'),
+                  *latency('rpc_server_call_duration_seconds', 'geo', lambda i: 13.0 if incident(i) else 1.0, rpc_response_status_code='OK'),
+                  cumulative('cgroup_cpu_usage_seconds_total', busy, service_name='geo')]
+        with tempfile.TemporaryDirectory() as directory:
+            results = baselines.diagnose(case(directory, series))
+        self.assertEqual((results['alerts']['localized_service'], results['alerts']['mechanism_family']), ('geo', 'extra_computation'))
+        self.assertEqual(results['correlation']['mechanism_family'], 'unknown')  # the new rule is for alert rules only
 
 
 class MonitorScoreTests(unittest.TestCase):

@@ -7,8 +7,9 @@ fixed, conventional values; adjust them only on dev cases.
 
 - anomaly: rank services by how much their own server latency rose (APM-style
   "most anomalous service").
-- alerts: static alert rules (errors, CPU throttling, doubled latency, doubled
-  dependency latency, tripled dependency work); report the loudest alert.
+- alerts: static alert rules (errors, CPU throttling, CPU usage at least doubled,
+  doubled latency, doubled dependency latency, tripled dependency work); report
+  the loudest alert.
 - correlation: rank anomalous candidate signals by correlation with the
   entrypoint latency and read the mechanism off the top signal's type.
 """
@@ -26,6 +27,10 @@ METHODS = ('anomaly', 'alerts', 'correlation')
 Z_MIN, RELATIVE_MIN = 4.0, .3
 ABSOLUTE_MIN = {'latency': 2.0, 'errors': .5, 'throttle': .01, 'cpu': .02, 'dependency_latency': 2.0, 'dependency_rate': 1.0}
 MECHANISM = {'dependency_latency': 'dependency_latency', 'dependency_rate': 'cache_churn', 'throttle': 'cpu_throttling'}
+# A high-CPU-usage alert points at extra computation in that service. Added to the
+# alert rules only (2026-11-17), with thresholds fixed before re-scoring any case.
+ALERT_MECHANISM = {**MECHANISM, 'cpu': 'extra_computation'}
+CPU_ALERT_RATIO, CPU_ALERT_CORES = 2.0, .1
 
 
 def load(case):
@@ -165,6 +170,7 @@ def diagnose(case):
         kind = k[0]
         fired = (kind == 'errors' and c['window_mean'] >= ABSOLUTE_MIN['errors'] or
                  kind == 'throttle' and c['window_mean'] >= .1 or
+                 kind == 'cpu' and c['window_mean'] >= CPU_ALERT_RATIO * c['median'] and c['increase'] >= CPU_ALERT_CORES or
                  kind in ('latency', 'dependency_latency') and c['window_mean'] >= 2 * c['median'] and c['increase'] >= 5 or
                  kind == 'dependency_rate' and c['window_mean'] >= 3 * c['median'] and c['increase'] >= ABSOLUTE_MIN['dependency_rate'])
         if fired:
@@ -173,7 +179,12 @@ def diagnose(case):
     specific = [a for a in alerts if a[1] != symptom_key]
     if specific:
         key = specific[0][1]
-        results['alerts'] = answer('degraded', key, MECHANISM.get(key[0], 'unknown'), [describe(k, changes[k]) for _, k in alerts[:5]])
+        # Read alerts together, as an on-call engineer would: when the loudest alert
+        # is plain latency, a cause-naming alert on the same service explains it.
+        if key[0] not in ALERT_MECHANISM:
+            named = [k for _, k in specific if k[1] == key[1] and k[0] in ALERT_MECHANISM]
+            key = named[0] if named else key
+        results['alerts'] = answer('degraded', key, ALERT_MECHANISM.get(key[0], 'unknown'), [describe(k, changes[k]) for _, k in alerts[:5]])
     else:
         results['alerts'] = answer('degraded' if alerts else 'healthy', symptom_key if alerts else None,
                                    evidence=[describe(k, changes[k]) for _, k in alerts[:5]])

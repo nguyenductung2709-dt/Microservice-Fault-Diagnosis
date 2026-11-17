@@ -17,13 +17,15 @@ COMPONENTS = {
     'memcached-rate': ('rate', ('memcached-rate', 'rate-memc-hop', 'rate cache', 'rate memcached')),
     'search': ('search', ('search',)),
     'reservation': ('reservation', ('reservation',)),
+    'geo': ('geo', ('geo',)),
 }
 
 # Mechanisms that share observable evidence are scored as one family.
 MECHANISM_FAMILIES = {'database_latency': 'dependency_latency', 'dependency_latency': 'dependency_latency',
                       'cache_churn': 'cache_churn', 'cpu_throttling': 'cpu_throttling',
                       'workload_composition': 'workload_composition', 'no_user_impact': 'none',
-                      'call_amplification': 'call_amplification', 'lock_contention': 'local_waiting'}
+                      'call_amplification': 'call_amplification', 'lock_contention': 'local_waiting',
+                      'extra_computation': 'extra_computation'}
 
 _NAME = re.compile(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*')
 

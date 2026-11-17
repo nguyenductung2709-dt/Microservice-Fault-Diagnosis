@@ -185,6 +185,22 @@ def rate_dependency_checks(scenario, phases, series):
 
 def policy_checks(scenario, phases, series, params):
     phases_of = ('baseline', 'incident', 'recovery')
+    if scenario == 'geo-extra-computation':
+        own = [duration_mean_ms(series, phases, p, 'rpc_server_call_duration_seconds', service_name='geo') for p in phases_of]
+        cpu = [counter_rate(series, phases, p, 'cgroup_cpu_usage_seconds_total', service_name='geo') for p in phases_of]
+        throttle = [counter_rate(series, phases, p, 'cgroup_cpu_throttled_seconds_total', service_name='geo') for p in phases_of]
+        def geo_calls_per_search(phase):
+            searches = counter_increase(series, phases, phase, 'rpc_server_call_duration_seconds_count',
+                                        service_name='search', rpc_method='search.Search/Nearby')
+            calls = counter_increase(series, phases, phase, 'rpc_client_call_duration_seconds_count',
+                                     service_name='search', rpc_method='geo.Geo/Nearby')
+            return calls / searches if searches else None
+        calls = [geo_calls_per_search(p) for p in phases_of]
+        return {'geo_time_increased': None not in own[:2] and own[1] >= own[0] + params['value'] * .5,
+                'geo_time_recovers': None not in own and own[2] < own[0] + params['value'] * .25,
+                'geo_cpu_increased': None not in cpu[:2] and cpu[1] > cpu[0] * 1.5 + .05,
+                'geo_not_cpu_throttled': throttle[1] is None or throttle[1] <= (throttle[0] or 0) + .01,
+                'geo_calls_per_search_unchanged': None not in calls[:2] and abs(calls[1] - calls[0]) <= .2}
     if scenario == 'search-duplicate-rates':
         def calls_per_search(phase):
             searches = counter_increase(series, phases, phase, 'rpc_server_call_duration_seconds_count',
@@ -223,7 +239,7 @@ def transfer_checks(scenario, phases, stats, routes, series, available, params=N
             during = routes.get('/hotels', {}).get('incident', {}).get('requests', 0) / max(1, stats['incident']['requests'])
             checks['traffic_composition_changed'] = during - before > .5
         return checks
-    if scenario in ('search-duplicate-rates', 'reservation-lock-contention'):
+    if scenario in ('search-duplicate-rates', 'reservation-lock-contention', 'geo-extra-computation'):
         checks.update(policy_checks(scenario, phases, series, params))
     elif scenario.startswith('rate-'):
         checks.update(rate_dependency_checks(scenario, phases, series))

@@ -134,7 +134,7 @@ SCENARIOS.update({
 })
 SCENARIOS['profile-cache-churn']['params'] = {'memcached': 'memcached-profile'}
 
-# New mechanism families, used only in the second held-out exam. Service hooks
+# New mechanism families, first recorded in test collection 2. Service hooks
 # read owned, expiring policy files (hotel-reservation/faultpolicy).
 SCENARIOS.update({
     'search-duplicate-rates': {'title': 'Search makes redundant rate calls', 'kind': 'policy', 'target': 'search',
@@ -153,9 +153,9 @@ SCENARIOS.update({
             'limitations': ['Telemetry shows local waiting, not which lock is held.']}},
 })
 
-# Third exam: unseen variants of the second exam's families, a distractor, and
-# a confusable mechanism (CPU budget inside the same service as the waiting
-# fault). Recorded after agent v3 tuning on exam v2; never used for tuning.
+# Test collection 3: unseen variants of collection 2's families, a distractor,
+# and a confusable mechanism (CPU budget inside the same service as the waiting
+# fault). Recorded after agent v3 tuning on collection 2; never used for tuning.
 SCENARIOS.update({
     'reservation-lock-contention-mild': {**SCENARIOS['reservation-lock-contention'], 'family': 'reservation-lock-contention',
         'title': 'Mild reservation lock contention',
@@ -173,7 +173,28 @@ SCENARIOS.update({
                                   'Downstream cache and database services are not the source of the delay.'],
             'limitations': ['Throttling does not establish why the CPU budget was set.']}},
 })
-EXAM_V3 = ('reservation-lock-contention-mild', 'reservation-lock-contention-decoy', 'search-duplicate-rates-mild',
+# Test collection 4: a fault family added after the agent was frozen and never
+# seen during development. Geo spends extra CPU inside each lookup, like an
+# inefficient code path shipped in a deploy; it is not CPU-limited, so nothing
+# is throttled and no dependency changes. Expected answers were written before
+# any agent run on these cases.
+GEO_EXTRA_COMPUTATION = {'title': 'Geo does extra computation per lookup', 'kind': 'policy', 'target': 'geo',
+    'family': 'geo-extra-computation',
+    'params': {'policy_path': '/tmp/rca-geo-extra-ranking.json', 'value': 12}, 'expected_classification': 'degraded',
+    'expected_diagnosis': {'component': 'geo', 'mechanism': 'extra_computation',
+        'conclusion': 'Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, '
+                      'while it is not CPU-throttled and its callers and dependencies are unchanged.',
+        'evidence_to_check': ['Search-to-geo time rises, mostly as self time inside the geo Nearby span.',
+                              'Geo CPU usage rises without CPU throttling; call counts per request are unchanged.'],
+        'limitations': ['Telemetry shows extra computation, not which code path performs it.']}}
+SCENARIOS.update({
+    'geo-extra-computation': GEO_EXTRA_COMPUTATION,
+    'geo-extra-computation-decoy': {**GEO_EXTRA_COMPUTATION, 'title': 'Geo extra computation with an unrelated CPU decoy',
+        'decoy': DECOY},
+})
+TEST_COLLECTION_4 = ('geo-extra-computation', 'geo-extra-computation-decoy')
+
+TEST_COLLECTION_3 = ('reservation-lock-contention-mild', 'reservation-lock-contention-decoy', 'search-duplicate-rates-mild',
            'reservation-cpu-throttle', 'healthy')
 
 # Fixed before collecting held-out cases. Tune only on dev; report test once.

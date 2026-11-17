@@ -8,6 +8,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/faultpolicy"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/geo/proto"
@@ -143,10 +144,43 @@ func (s *Server) Nearby(ctx context.Context, req *pb.Request) (result *pb.Result
 		return nil, status.Error(codes.Unavailable, "geographic index is not initialized")
 	}
 	result = &pb.Result{}
-	for _, p := range s.getNearbyPoints(float64(req.Lat), float64(req.Lon)) {
+	points := s.getNearbyPoints(float64(req.Lat), float64(req.Lon))
+	for _, p := range points {
 		result.HotelIds = append(result.HotelIds, p.Id())
 	}
+	if budget := extraRanking.Value(time.Now()); budget > 0 {
+		rerank(float64(req.Lat), float64(req.Lon), points, time.Duration(budget*float64(time.Millisecond)))
+	}
 	return result, nil
+}
+
+// extraRanking is an experiment hook: an owned, expiring policy makes each lookup
+// spend extra CPU on redundant distance re-ranking, like an inefficient code path
+// shipped in a deploy. The value is milliseconds of computation. Absent by default.
+var extraRanking = faultpolicy.New("/tmp/rca-geo-extra-ranking.json", 100)
+
+// rerank repeatedly recomputes great-circle distances to the returned points until
+// the budget is spent. It is pure computation: no locks, I/O or sleeping.
+func rerank(lat, lon float64, points []geoindex.Point, budget time.Duration) float64 {
+	deadline, total := time.Now().Add(budget), 0.0
+	for time.Now().Before(deadline) {
+		for i := 0; i < 2000; i++ {
+			for _, p := range points {
+				total += haversineKm(lat, lon, p.Lat(), p.Lon()+float64(i)*1e-9)
+			}
+			if len(points) == 0 {
+				total += haversineKm(lat, lon, lat, lon+float64(i)*1e-9)
+			}
+		}
+	}
+	return total
+}
+
+func haversineKm(lat1, lon1, lat2, lon2 float64) float64 {
+	const radians = math.Pi / 180
+	dLat, dLon := (lat2-lat1)*radians, (lon2-lon1)*radians
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) + math.Cos(lat1*radians)*math.Cos(lat2*radians)*math.Sin(dLon/2)*math.Sin(dLon/2)
+	return 6371 * 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 }
 
 func validCoordinates(lat, lon float64) bool {
