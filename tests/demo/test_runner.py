@@ -40,6 +40,27 @@ class CaseTests(unittest.TestCase):
             finally:
                 runner.ARTIFACTS = original
 
+    def test_demo_recordings_come_first_and_expired_windows_are_flagged(self):
+        import datetime
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder, end, truth in (('heldout-v2/standard/old', '2026-11-01T10:00:00+00:00', {'split': 'test-v2', 'scenario': 'search-duplicate-rates',
+                                        'expected_diagnosis': {'mechanism': 'call_amplification'}}),
+                                       ('demo-cases/new', '2026-11-16T10:00:00+00:00', {'split': 'demo', 'scenario': 'geo-extra-computation',
+                                        'expected_diagnosis': {'mechanism': 'extra_computation'}})):
+                case = root / folder
+                (case / 'agent_input').mkdir(parents=True)
+                (case / 'control').mkdir()
+                (case / 'agent_input/incident.json').write_text(json.dumps({'symptom': 's', 'start_utc': end, 'end_utc': end}))
+                (case / 'control/ground_truth.json').write_text(json.dumps({**truth, 'validation': {'passed': True}}))
+            original, runner.ARTIFACTS = runner.ARTIFACTS, root
+            try:
+                cases = runner.recorded_cases(now=datetime.datetime(2026, 11, 17, tzinfo=datetime.timezone.utc))
+            finally:
+                runner.ARTIFACTS = original
+            self.assertEqual([(c['collection'], c['fresh'], c['problem']) for c in cases],
+                             [('Demo recording', True, 'Slow code, new family'), ('Collection 2', False, 'Duplicate calls')])
+
 
 if __name__ == '__main__':
     unittest.main()
