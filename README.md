@@ -290,7 +290,8 @@ agent vs monitoring methods with 95% ranges, a per-problem matrix, the held-out
 collection check, every agent miss with the judge's reason, and a replay of every run:
 
 ```sh
-.venv/bin/python -B agent/dashboard.py experiments/artifacts/evaluations/test-set --output results/dashboard.html
+.venv/bin/python -B agent/dashboard.py experiments/artifacts/evaluations/test-set \
+    --models $(/bin/ls -d experiments/artifacts/evaluations/model-*) --output results/dashboard.html
 open results/dashboard.html
 ```
 
@@ -307,9 +308,23 @@ For a live demo, give the agent a symptom and watch it investigate:
 .venv/bin/python -m streamlit run demo/app.py
 ```
 
-Pick a recorded incident (its injected cause is revealed only after the run) or enter a
-custom symptom for the last N minutes of live testbed traffic. The app runs the unchanged
+Pick a model in the sidebar (GPT-6 Luna is the evaluated configuration; GPT-6 Sol and the
+RightNow AI open models are for comparison), then a recorded incident (its injected cause is revealed only after the run, next to what
+the alert-rule and correlation baselines concluded), replay a saved run instantly, or enter
+a custom symptom for the last N minutes of live testbed traffic. The app runs the unchanged
 agent as a subprocess and saves each run's full audit under `experiments/artifacts/demo/`.
+Cases are listed by fault, strength, timing and the agent's evaluation record; the sidebar's blind mode hides fault names if the audience should guess first.
+
+Jaeger and Loki keep 7 days, so a live run needs a recent window; the demo marks older cases
+as expired. Before a presentation, record fresh demo incidents (about 7 minutes each) and run
+one rehearsal so a saved run is ready as an instant fallback:
+
+```sh
+demo/prepare_cases.sh            # duplicate calls + slow code in geo, into experiments/artifacts/demo-cases/
+```
+
+Prefer full-strength faults for live runs: mild variants sit close to normal variation, and
+the agent can reasonably call them healthy on a given run.
 
 ## Code and checks
 

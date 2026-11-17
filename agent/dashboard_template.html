@@ -37,9 +37,32 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text-primary);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 1080px; margin: 0 auto; padding: 28px 16px 72px; }
-h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; text-wrap: balance; }
-h2 { font-size: 18px; margin: 0 0 4px; }
+main { max-width: 1080px; margin: 0 auto; padding: 0 16px 72px; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+h1 { font-size: 30px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 8px; text-wrap: balance; font-weight: 650; }
+h2 { font-size: 19px; margin: 0 0 6px; letter-spacing: -0.005em; }
+.eyebrow { font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
+header.top { padding: 34px 0 18px; }
+nav.sections { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--page) 88%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  margin: 0 -16px; padding: 0 16px; }
+nav.sections .inner { display: flex; gap: 4px; align-items: center; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
+nav.sections a { color: var(--text-secondary); text-decoration: none; font-size: 13px; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+nav.sections a:hover { background: var(--surface-2); color: var(--text-primary); }
+nav.sections .spacer { flex: 1; }
+nav.sections button { font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+.part { display: flex; align-items: center; gap: 12px; margin: 40px 0 0; color: var(--text-secondary);
+  font-size: 12px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
+.part::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.part .tagline { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-muted); }
+.finding.side { border-top-color: var(--axis); }
+.finding .kind { font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 18px; }
+.finding { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; border-top: 3px solid var(--series-1); }
+.finding .stat { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.finding .stat small { font-size: 14px; font-weight: 500; color: var(--text-muted); margin-left: 4px; }
+.finding .claim { font-weight: 600; margin: 8px 0 4px; line-height: 1.35; }
+.finding .detail { color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
 h3 { font-size: 14px; margin: 0 0 4px; color: var(--text-secondary); }
 p { margin: 0 0 10px; }
 .lede { color: var(--text-secondary); max-width: 760px; }
@@ -55,12 +78,12 @@ button { cursor: pointer; }
 
 /* Headline */
 .hero > *, .tiles > *, .card { min-width: 0; }
-.hero { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 18px; margin-top: 22px; }
+.hero { margin-top: 12px; }
 .hero-main { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
 .hero-main .big { font-size: 56px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
 .hero-main .vs { margin-top: 14px; display: flex; gap: 22px; flex-wrap: wrap; color: var(--text-secondary); }
 .hero-main .vs b { color: var(--text-primary); font-size: 22px; font-variant-numeric: tabular-nums; }
-.tiles { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
 .tile .label { color: var(--text-secondary); font-size: 13px; }
 .tile .value { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
@@ -77,7 +100,7 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--gri
 th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 .desc { color: var(--text-muted); font-size: 13px; }
-.matrix td.cell { text-align: center; font-weight: 600; min-width: 92px; border: 3px solid var(--surface-1); border-radius: 6px; vertical-align: middle; }
+.matrix td.cell { text-align: center; font-weight: 600; min-width: 92px; border: 3px solid var(--surface-1); border-radius: 8px; vertical-align: middle; font-variant-numeric: tabular-nums; }
 .matrix tr.group td { background: none; color: var(--text-secondary); font-weight: 600; font-size: 13px; padding-top: 16px; border-bottom: 1px solid var(--axis); }
 .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); margin-left: 6px; white-space: nowrap; }
 .ok { color: var(--good); font-weight: 600; }
@@ -106,6 +129,14 @@ tr.detail td { background: var(--surface-2); }
 dl.glossary { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 dl.glossary dt { font-weight: 600; }
 dl.glossary dd { margin: 0; color: var(--text-secondary); }
+#models td:first-child, #models th:first-child, #model-matrix td:first-child { white-space: nowrap; }
+.modelbars { display: grid; gap: 10px; margin: 6px 0 18px; }
+.modelbar { display: grid; grid-template-columns: minmax(120px, 190px) 1fr 64px; gap: 12px; align-items: center; font-size: 14px; }
+.modelbar .track { height: 14px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.modelbar .fill { height: 100%; border-radius: 999px; background: var(--series-1); opacity: .55; }
+.modelbar.main .fill { opacity: 1; }
+.modelbar .pct { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.modelbar .name small { display: block; color: var(--text-muted); font-size: 12px; }
 @media (max-width: 760px) {
   .hero { grid-template-columns: minmax(0,1fr); }
   .card { padding: 16px; }
@@ -118,17 +149,26 @@ dl.glossary dd { margin: 0; color: var(--text-secondary); }
 </head>
 <body>
 <main>
-  <div class="toolbar">
-    <div>
-      <h1>Can an AI agent find why a microservice app slowed down?</h1>
-      <p class="lede" id="lede"></p>
-    </div>
-    <button id="theme" type="button" aria-label="Toggle light or dark theme">Theme</button>
-  </div>
+  <header class="top">
+    <div class="eyebrow" id="eyebrow">Evaluation results</div>
+    <h1>Can an AI agent find why a microservice app slowed down?</h1>
+    <p class="lede" id="lede"></p>
+  </header>
+  <nav class="sections" aria-label="Sections"><div class="inner">
+    <a href="#overview">Overview</a><a href="#comparison">Agent vs monitoring</a>
+    <a href="#problems">By problem</a><a href="#heldout">Held-out check</a><a href="#misses-card">Misses</a><a href="#part-side">Other models</a>
+    <a href="#runs-card">Every run</a><a href="#method">Method</a>
+    <span class="spacer"></span><button id="theme" type="button" aria-label="Toggle light or dark theme">Light / dark</button>
+  </div></nav>
 
-  <div class="hero" id="hero"></div>
+  <section id="overview">
+    <div class="findings" id="findings"></div>
+    <div class="hero" id="hero"></div>
+  </section>
 
-  <section class="card">
+  <div class="part">Part 1 · Main result <span class="tagline">the agent with GPT-6 Luna, 3 runs per case</span></div>
+  <section class="card" id="comparison">
+    <div class="eyebrow">01 · Agent vs monitoring</div>
     <h2>Who names the right cause?</h2>
     <p class="sub">Share of fault runs where the method named the correct mechanism, for example "duplicate calls" rather than just "search is slow". The whisker is the 95% range when whole fault types are resampled, so it reflects how few distinct fault types there are.</p>
     <div class="legend"><span><span class="swatch" style="background:var(--series-1)"></span>AI agent</span><span><span class="swatch" style="background:var(--series-2)"></span>Monitoring method</span></div>
@@ -136,31 +176,50 @@ dl.glossary dd { margin: 0; color: var(--text-secondary); }
     <div class="scroll"><table id="methods"></table></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="problems">
+    <div class="eyebrow">02 · By problem</div>
     <h2>Which problems can each method handle?</h2>
     <p class="sub">Each cell counts correct runs for that problem. For faults, correct means naming the right mechanism. For healthy controls, correct means <em>not</em> raising a false alarm. The agent ran every case 3 times; monitoring methods are fixed rules and ran once.</p>
     <div class="scroll"><table class="matrix" id="matrix"></table></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="heldout">
+    <div class="eyebrow">03 · Held-out check</div>
     <h2>Does it hold on cases never used during development?</h2>
     <p class="sub">The test cases were recorded in collections. Failures on collections 1 and 2 guided improvements to the agent. Collection 3 was recorded afterwards and never used for tuning. Collection 4 is a fault family invented after the agent was frozen, so the agent had never seen anything like it.</p>
     <div class="scroll"><table id="collections"></table></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="misses-card">
+    <div class="eyebrow">04 · Misses</div>
     <h2>When the agent is wrong</h2>
     <p class="sub" id="miss-intro"></p>
     <div id="misses"></div>
   </section>
 
-  <section class="card">
+  <div class="part" id="part-side">Part 2 · Side experiment <span class="tagline">the same frozen agent with other models</span></div>
+  <section class="card" id="models-card" hidden>
+    <div class="eyebrow">05 · Models</div>
+    <h2>Does it depend on the model?</h2>
+    <p class="sub">The same agent (instructions, tools, budget and evidence checks) run with other models. GPT-6 Luna is the main-result configuration and ran each case 3 times; the others ran each case once. To compare directly, every number here is per case: Luna's three runs are averaged, so all models are scored out of the same 26 fault cases and 9 controls. GPT-6.1 Terra is OpenAI's middle tier (about 6× Luna's cost per run here, and a newer version); the open models are priced like Luna. A valid report means the model followed the agent's evidence protocol to the end.</p>
+    <div class="modelbars" id="modelbars" role="img" aria-label="Right cause by model"></div>
+    <div class="scroll"><table id="models"></table></div>
+    <h3 style="margin-top:22px">Right cause by problem</h3>
+    <p class="sub">Correct cases for each problem and model (faults: right cause; controls: no false alarm), per case: GPT-6 Luna's three runs are averaged, so 2.7/4 means 2.7 of 4 cases on average. Shows where a stronger model helps and where the open models fail.</p>
+    <div class="scroll"><table class="matrix" id="model-matrix"></table></div>
+    <p class="note" id="models-note"></p>
+  </section>
+
+  <div class="part">Reference</div>
+  <section class="card" id="runs-card">
+    <div class="eyebrow">06 · Every run</div>
     <div class="toolbar"><h2>Explore every investigation</h2><div class="filters" id="run-filters"></div></div>
     <p class="sub">Click a row to replay it: the text the agent received, each query it chose and a preview of the result, its diagnosis, and the judge's verdict.</p>
     <div class="scroll"><table id="runs"></table></div>
   </section>
 
-  <section class="card">
+  <section class="card" id="method">
+    <div class="eyebrow">07 · Method</div>
     <h2>How to read this</h2>
     <dl class="glossary">
       <dt>Case</dt><dd>One recorded incident window (about 6 minutes) from the hotel-booking testbed. Each case is either an injected fault or a healthy control.</dd>
@@ -200,6 +259,7 @@ const PROBLEMS = {
 const ORDER = Object.keys(PROBLEMS);
 const problem = (r) => PROBLEMS[r.expected_mechanism]?.[0] ?? r.scenario;
 const AGENT = 'Agent';
+const show = (m) => m === AGENT ? 'Agent · GPT-6 Luna' : m;
 const runs = DATA.runs.filter((r) => r.split === 'test');
 const methods = [...new Set(runs.map((r) => r.method))]
   .sort((a, b) => (a === AGENT ? -1 : b === AGENT ? 1 : 0) || score(b).rate - score(a).rate);
@@ -217,6 +277,13 @@ function cost(run) {
   const cached = run.cached_input_tokens || 0;
   return ((run.input_tokens - cached) * price.input + cached * (price.cached_input ?? price.input) + run.output_tokens * price.output) / 1e6;
 }
+function timing(rs) {
+  const times = rs.map((r) => r.elapsed_seconds).filter((v) => typeof v === 'number').sort((a, b) => a - b);
+  if (!times.length) return null;
+  const pick = (q) => times[Math.min(times.length - 1, Math.round(q * (times.length - 1)))];
+  return { median: pick(0.5), p90: pick(0.9) };
+}
+const fmtTime = (s) => s == null ? '–' : s < 90 ? `${Math.round(s)} s` : `${(s / 60).toFixed(1)} min`;
 const correct = (r) => r.expected === 'healthy' ? r.incident_correct : !!r.mechanism_correct;
 
 function score(method) {
@@ -229,7 +296,7 @@ function score(method) {
     svc: faults.filter((r) => r.service_correct).length, cls: rs.filter((r) => r.incident_correct).length,
     controls: controls.length, alarms: controls.filter((r) => r.classification === 'degraded').length,
     cost: costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : null,
-    secs: avg('elapsed_seconds'), calls: avg('tool_calls'), cases: new Set(rs.map((r) => r.case)).size };
+    secs: avg('elapsed_seconds'), time: timing(rs), calls: avg('tool_calls'), cases: new Set(rs.map((r) => r.case)).size };
 }
 
 function renderHero() {
@@ -238,16 +305,15 @@ function renderHero() {
   const faultCases = new Set(runs.filter((r) => r.expected === 'degraded').map((r) => r.case)).size;
   $('lede').textContent = `${a.cases} recorded incidents from a hotel-booking microservice app (${faultCases} with an injected fault, ` +
     `${a.cases - faultCases} healthy). The agent gets only a one-line symptom and a time window and must investigate metrics, logs and traces on its own. ` +
-    `It is compared with two standard monitoring methods on exactly the same cases.`;
+    `It is compared with two standard monitoring methods on exactly the same cases. ` +
+    `Part 1 is the main result with GPT-6 Luna; Part 2 repeats the same agent with other models.`;
   const tile = (label, value, detail) => `<div class="tile"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div></div>`;
-  $('hero').innerHTML = `<div class="hero-main"><div class="label">The agent named the right cause in</div>` +
-    `<div class="big">${pct(a.mech, a.faults)}</div><div class="desc">of fault investigations (${of(a.mech, a.faults)})</div>` +
-    `<div class="vs">${base.map((b) => `<span><b>${pct(b.mech, b.faults)}</b><br>${esc(b.m)}</span>`).join('')}</div></div>` +
-    `<div class="tiles">` +
+  $('hero').innerHTML = `<div class="tiles">` +
+    tile('Right cause', pct(a.mech, a.faults), `${of(a.mech, a.faults)} fault runs · ${base.map((b) => `${esc(b.m.toLowerCase())} ${pct(b.mech, b.faults)}`).join(' · ')}`) +
     tile('Right service', pct(a.svc, a.faults), `${of(a.svc, a.faults)} fault runs · best monitoring ${pct(Math.max(...base.map((b) => b.svc / b.faults * 100)), 100)}`) +
     tile('False alarms', `${a.alarms} of ${a.controls}`, 'healthy-control runs flagged as incidents') +
     tile('Cost per investigation', a.cost != null ? '$' + a.cost.toFixed(3) : fmtInt(a.rs.reduce((s, r) => s + r.input_tokens, 0) / a.n) + ' tok', a.cost != null ? `$${(a.cost * a.n).toFixed(2)} for all ${a.n} runs` : 'input tokens per run') +
-    tile('Time per investigation', a.secs ? Math.round(a.secs / 6) / 10 + ' min' : '–', `${Math.round(a.calls)} queries on average`) +
+    tile('Time per investigation', a.time ? fmtTime(a.time.median) : '–', a.time ? `median · 90% finish within ${fmtTime(a.time.p90)} · ${Math.round(a.calls)} queries on average` : '') +
     `</div>`;
 }
 
@@ -278,7 +344,7 @@ function renderBars() {
     const y = top + i * (barH + gap), w = Math.max(r.rate * plotW, 2);
     const color = r.m === AGENT ? 'var(--series-1)' : 'var(--series-2)';
     const name = narrow ? ({'Correlation ranking': 'Correlation'}[r.m] ?? r.m) : r.m;
-    svg += `<text x="${labelW - 10}" y="${y + barH / 2 + 5}" text-anchor="end" class="${r.m === AGENT ? 'strong' : ''}">${esc(name)}</text>`;
+    svg += `<text x="${labelW - 10}" y="${y + barH / 2 + 5}" text-anchor="end" class="${r.m === AGENT ? 'strong' : ''}">${esc(r.m === AGENT && !narrow ? show(r.m) : name)}</text>`;
     svg += w > 6 ? `<path d="M${labelW},${y} h${w - 4} a4,4 0 0 1 4,4 v${barH - 8} a4,4 0 0 1 -4,4 h-${w - 4} z" fill="${color}"/>`
                  : `<rect x="${labelW}" y="${y}" width="2" height="${barH}" fill="${color}"/>`;
     if (r.ci && r.ci.high > r.ci.low) {
@@ -294,21 +360,24 @@ function renderBars() {
   });
   $('bars').innerHTML = svg + '</svg>';
   bindTips($('bars'));
-  $('methods').innerHTML = `<thead><tr><th>Method</th><th class="num">Right cause</th><th class="num">Right service</th><th class="num">Incident vs healthy</th><th class="num">False alarms</th><th class="num">Cost per run</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr><td>${r.m === AGENT ? '<b>Agent</b>' : esc(r.m)}</td><td class="num">${of(r.mech, r.faults)} (${pct(r.mech, r.faults)})</td>` +
+  $('methods').innerHTML = `<thead><tr><th>Method</th><th class="num">Right cause</th><th class="num">Right service</th><th class="num">Incident vs healthy</th><th class="num">False alarms</th><th class="num">Time per run</th><th class="num">Cost per run</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><td>${r.m === AGENT ? '<b>' + show(r.m) + '</b>' : esc(r.m)}</td><td class="num">${of(r.mech, r.faults)} (${pct(r.mech, r.faults)})</td>` +
       `<td class="num">${of(r.svc, r.faults)} (${pct(r.svc, r.faults)})</td><td class="num">${of(r.cls, r.n)}</td>` +
-      `<td class="num">${of(r.alarms, r.controls)}</td><td class="num">${r.m === AGENT ? (r.cost != null ? '$' + r.cost.toFixed(3) : '–') : '$0'}</td></tr>`).join('') + '</tbody>';
+      `<td class="num">${of(r.alarms, r.controls)}</td><td class="num">${r.m === AGENT ? (r.time ? fmtTime(r.time.median) + ` <span class="desc">(p90 ${fmtTime(r.time.p90)})</span>` : '–') : '&lt; 1 s'}</td>` +
+      `<td class="num">${r.m === AGENT ? (r.cost != null ? '$' + r.cost.toFixed(3) : '–') : '$0'}</td></tr>`).join('') + '</tbody>';
 }
 
 function cellColor(v) {
-  const i = v === 0 ? 0 : Math.min(5, 1 + Math.floor(v * 4.999));
-  return { bg: `var(--seq-${i})`, ink: i >= 4 ? (dark() ? '#0b0b0b' : '#ffffff') : 'var(--text-primary)' };
+  // Soft tint by share correct: readable text in both themes, no heavy blocks.
+  const mix = v === 0 ? 0 : Math.round(12 + v * 50);
+  return { bg: v === 0 ? 'var(--surface-2)' : `color-mix(in srgb, var(--series-1) ${mix}%, var(--surface-1))`,
+           ink: v === 0 ? 'var(--text-muted)' : 'var(--text-primary)' };
 }
 
 function renderMatrix() {
   const keys = ORDER.filter((k) => runs.some((r) => r.expected_mechanism === k));
   const extra = [...new Set(runs.map((r) => r.expected_mechanism))].filter((k) => !keys.includes(k));
-  let html = `<thead><tr><th>Problem</th>${methods.map((m) => `<th class="num">${esc(m)}</th>`).join('')}</tr></thead><tbody>`;
+  let html = `<thead><tr><th>Problem</th>${methods.map((m) => `<th class="num">${esc(show(m))}</th>`).join('')}</tr></thead><tbody>`;
   for (const [title, isFault] of [['Faults: did it name the right cause?', true], ['Healthy controls: did it avoid a false alarm?', false]]) {
     html += `<tr class="group"><td colspan="${methods.length + 1}">${title}</td></tr>`;
     for (const k of [...keys, ...extra]) {
@@ -335,7 +404,7 @@ function renderCollections() {
   const cols = [...new Set(runs.map((r) => r.collection).filter((c) => c != null))].sort();
   const used = { 1: 'Yes', 2: 'Yes', 3: 'No (held out)', 4: 'No (new fault family, added after freezing)' };
   const base = methods.filter((m) => m !== AGENT);
-  let html = `<thead><tr><th>Collection</th><th>Used to improve the agent?</th><th class="num">Cases</th><th class="num">Agent: right cause</th>${base.map((m) => `<th class="num">${esc(m)}</th>`).join('')}<th class="num">Agent false alarms</th></tr></thead><tbody>`;
+  let html = `<thead><tr><th>Collection</th><th>Used to improve the agent?</th><th class="num">Cases</th><th class="num">Agent · GPT-6 Luna: right cause</th>${base.map((m) => `<th class="num">${esc(m)}</th>`).join('')}<th class="num">Agent false alarms</th></tr></thead><tbody>`;
   for (const c of cols) {
     const rs = runs.filter((r) => r.collection === c);
     const s = (m) => { const f = rs.filter((r) => r.method === m && r.expected === 'degraded'); return [f.filter((r) => r.mechanism_correct).length, f.length]; };
@@ -384,7 +453,7 @@ function renderRuns() {
   let html = `<thead><tr><th>Method</th><th>Problem</th><th>Collection</th><th>Verdict</th><th>Service</th><th>Cause</th><th>Blamed</th><th class="num">Cost</th></tr></thead><tbody>`;
   for (const r of shown) {
     const c = cost(r), open = state.open.has(r.id), fault = r.expected === 'degraded';
-    html += `<tr class="run" data-id="${esc(r.id)}" aria-expanded="${open}"><td>${esc(r.method)}</td><td>${esc(problem(r))}</td><td class="num">${r.collection ?? '–'}</td>` +
+    html += `<tr class="run" data-id="${esc(r.id)}" aria-expanded="${open}"><td>${esc(show(r.method))}</td><td>${esc(problem(r))}</td><td class="num">${r.collection ?? '–'}</td>` +
       `<td>${mark(r.incident_correct)} ${esc(r.classification ?? 'no answer')}</td>` +
       `<td>${fault ? mark(r.service_correct) : '<span class="na">n/a</span>'}</td><td>${fault ? mark(r.mechanism_correct) : '<span class="na">n/a</span>'}</td>` +
       `<td>${esc(r.localized || '–')}</td><td class="num">${c != null ? '$' + c.toFixed(3) : r.kind === 'baseline' ? '$0' : '–'}</td></tr>`;
@@ -415,7 +484,80 @@ function renderFootnote() {
     `${a.cost == null ? ' (not filled in, so tokens are shown)' : ''}. Built from ${DATA.evaluations.join(', ')}.`;
 }
 
-function render() { renderHero(); renderBars(); renderMatrix(); renderCollections(); renderMisses(); renderRuns(); renderFootnote(); }
+const MODEL_NAMES = { 'gpt-6-luna': 'GPT-6 Luna (main result)', 'gpt-6-sol': 'GPT-6 Sol', 'gpt-6.1-terra': 'GPT-6.1 Terra', 'rightnow:deepseek-v4-1-flash': 'DeepSeek V4.1 Flash',
+  'rightnow:glm-5-3-flash': 'GLM 5.3 Flash', 'rightnow:qwen3-8-27b': 'Qwen3.8 27B' };
+// Per-case values can be fractional for models averaged over several runs per case.
+const num = (v) => Number.isInteger(v) ? String(v) : v.toFixed(1);
+const ofn = (a, b) => b ? `${num(a)} of ${num(b)}` : '–';
+function renderModels() {
+  const rows = (DATA.models || []).slice().sort((a, b) =>
+    (a.model === 'gpt-6-luna' ? -1 : b.model === 'gpt-6-luna' ? 1 : 0) || b.cause / (b.faults || 1) - a.cause / (a.faults || 1));
+  if (rows.length < 2) return;
+  $('models-card').hidden = false;
+  $('models').innerHTML = `<thead><tr><th>Model</th><th class="num">Runs per case</th><th class="num">Valid reports</th><th class="num">Incident vs healthy</th><th class="num">Right service</th><th class="num">Right cause</th><th class="num">False alarms</th><th class="num">Time per run</th><th class="num">Cost per run</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><td>${r.model === 'gpt-6-luna' ? '<b>' + esc(MODEL_NAMES[r.model]) + '</b>' : esc(MODEL_NAMES[r.model] ?? r.model)}</td>` +
+      `<td class="num">${num(r.repeats)}</td><td class="num">${ofn(r.valid, r.cases)}</td><td class="num">${ofn(r.incident, r.cases)}</td>` +
+      `<td class="num">${ofn(r.service, r.faults)}</td><td class="num"><b>${ofn(r.cause, r.faults)} (${pct(r.cause, r.faults)})</b></td>` +
+      `<td class="num">${ofn(r.alarms, r.controls)}</td><td class="num">${r.latency ? fmtTime(r.latency.median_seconds) + ` <span class="desc">(p90 ${fmtTime(r.latency.p90_seconds)})</span>` : '–'}</td>` +
+      `<td class="num">${r.cost != null ? '$' + r.cost.toFixed(3) : '–'}</td></tr>`).join('') + '</tbody>';
+  const keys = ORDER.filter((k) => rows.some((r) => r.by_problem && r.by_problem[k]));
+  let mm = `<thead><tr><th>Problem</th>${rows.map((r) => `<th class="num">${esc(MODEL_NAMES[r.model] ?? r.model)}</th>`).join('')}</tr></thead><tbody>`;
+  for (const [title, isFault] of [['Faults: right cause', true], ['Healthy controls: no false alarm', false]]) {
+    mm += `<tr class="group"><td colspan="${rows.length + 1}">${title}</td></tr>`;
+    for (const k of keys) {
+      const fault = !['healthy', 'no_user_impact', 'workload_composition'].includes(k);
+      if (fault !== isFault) continue;
+      mm += `<tr><td><b>${esc(PROBLEMS[k]?.[0] ?? k)}</b></td>` + rows.map((r) => {
+        const [ok, n] = (r.by_problem || {})[k] || [0, 0];
+        if (!n) return '<td class="cell na">–</td>';
+        const c = cellColor(ok / n);
+        return `<td class="cell" style="background:${c.bg};color:${c.ink}">${num(ok)}/${num(n)}</td>`;
+      }).join('') + '</tr>';
+    }
+  }
+  $('model-matrix').innerHTML = mm + '</tbody>';
+  $('modelbars').innerHTML = rows.map((r) => {
+    const v = r.faults ? r.cause / r.faults : 0;
+    return `<div class="modelbar${r.model === 'gpt-6-luna' ? ' main' : ''}"><div class="name">${esc(MODEL_NAMES[r.model] ?? r.model)}` +
+      `<small>${num(r.repeats)} run${r.repeats === 1 ? '' : 's'} per case${r.cost != null ? ' · $' + r.cost.toFixed(3) + ' per run' : ''}${r.latency ? ' · ' + fmtTime(r.latency.median_seconds) : ''}</small></div>` +
+      `<div class="track"><div class="fill" style="width:${Math.max(v * 100, v ? 1 : 0)}%"></div></div><div class="pct">${pct(r.cause, r.faults)}</div></div>`;
+  }).join('');
+  $('models-note').textContent = 'Time is the median from symptom to final report (p90: 90% of runs finish within it); failed runs stop early, which shortens their times. Runs without a valid report count as wrong. Open models connect through RightNow AI\'s Chat Completions API; only the connection differs. Causes are graded by the same GPT-6 Luna judge.';
+}
+
+function renderFindings() {
+  const a = score(AGENT), base = methods.filter((m) => m !== AGENT).map((m) => ({ m, ...score(m) }));
+  const best = base.slice().sort((x, y) => y.rate - x.rate)[0];
+  const cards = [];
+  const card = (stat, unit, claim, detail, side) => cards.push(`<div class="finding${side ? ' side' : ''}"><div class="kind">${side ? 'Side experiment' : 'Main result'}</div><div class="stat">${stat}<small>${unit}</small></div><div class="claim">${claim}</div><div class="detail">${detail}</div></div>`);
+  if (best) card(pct(a.mech, a.faults), 'vs ' + pct(best.mech, best.faults), 'Names the cause about twice as often as monitoring',
+    `${a.mech} of ${a.faults} fault runs, against ${best.mech} of ${best.faults} for ${esc(best.m.toLowerCase())}, the strongest monitoring method.`);
+  const hiddenKeys = [...new Set(runs.filter((r) => r.expected === 'degraded').map((r) => r.expected_mechanism))]
+    .filter((k) => base.every((b) => !runs.some((r) => r.method === b.m && r.expected_mechanism === k && correct(r))));
+  const hidden = runs.filter((r) => r.method === AGENT && hiddenKeys.includes(r.expected_mechanism));
+  if (hidden.length) card(of(hidden.filter(correct).length, hidden.length), 'runs', 'Finds causes that monitoring cannot name',
+    `On ${hiddenKeys.map((k) => (PROBLEMS[k]?.[0] ?? k).toLowerCase()).join(' and ')}, both monitoring methods scored zero.`);
+  const fresh = runs.filter((r) => r.method === AGENT && r.collection === 4 && r.expected === 'degraded');
+  if (fresh.length) {
+    const freshBase = runs.filter((r) => r.method === best?.m && r.collection === 4 && r.expected === 'degraded');
+    card(of(fresh.filter(correct).length, fresh.length), 'runs', 'Handles a fault type it has never seen',
+      `Slow code in geo was invented after the agent was frozen. ${esc(best?.m ?? 'Monitoring')}: ${of(freshBase.filter(correct).length, freshBase.length)}.`);
+  }
+  const models = (DATA.models || []).filter((r) => r.faults);
+  if (models.length > 1) {
+    const sorted = models.slice().sort((x, y) => y.cause / y.faults - x.cause / x.faults), top = sorted[0], low = sorted[sorted.length - 1];
+    card(`${pct(low.cause, low.faults)}–${pct(top.cause, top.faults)}`, 'by model', 'The model matters a great deal',
+      `The same agent ranges from ${pct(low.cause, low.faults)} with small open models to ${pct(top.cause, top.faults)} with ${esc(MODEL_NAMES[top.model] ?? top.model)}.`, true);
+  } else {
+    const misses = runs.filter((r) => r.method === AGENT && r.expected === 'degraded' && !correct(r));
+    card(of(misses.filter((r) => r.service_correct).length, misses.length), 'misses', 'When wrong, it is cautious rather than wrong',
+      'Misses still blamed the right service but stopped short of naming the cause.');
+  }
+  $('findings').innerHTML = cards.join('');
+  $('eyebrow').textContent = `Evaluation results · ${a.cases} incidents · ${a.n} agent runs`;
+}
+
+function render() { renderFindings(); renderModels(); renderHero(); renderBars(); renderMatrix(); renderCollections(); renderMisses(); renderRuns(); renderFootnote(); }
 render();
 addEventListener('resize', renderBars);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { renderBars(); renderMatrix(); });

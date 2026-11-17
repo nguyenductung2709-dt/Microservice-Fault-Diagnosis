@@ -10,10 +10,13 @@ are computed only for models listed in a price file; otherwise tokens are shown.
 
 import argparse
 import gzip
+import sys
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from evaluate import latency  # noqa: E402
 TEMPLATE = Path(__file__).with_name('dashboard_template.html')
 MONITOR_NAMES = {'monitor-alerts': 'Alert rules', 'monitor-correlation': 'Correlation ranking'}
 # The most-anomalous-service baseline only localizes and never names a mechanism,
@@ -131,6 +134,51 @@ def collect(folders, names):
     return runs, evaluations, stats
 
 
+def by_problem(runs):
+    """{expected mechanism: [correct, runs]}: faults count the right cause, controls count no false alarm."""
+    table = {}
+    for r in runs:
+        key = r.get('expected_mechanism') or r['scenario']
+        ok = r['mechanism_effective'] if r['expected_classification'] == 'degraded' else r['incident_correct']
+        cell = table.setdefault(key, [0, 0])
+        cell[0] += bool(ok)
+        cell[1] += 1
+    return table
+
+
+def model_comparison(folders, prices):
+    """One row per agent model from evaluation folders that ran the same agent with another model."""
+    rows = []
+    for folder in folders:
+        summary = load_json(folder / 'summary.json')
+        if not summary:
+            continue
+        runs = [r for r in summary['runs'] if r['mode'] not in MONITOR_NAMES and r['mode'] not in HIDDEN_MODES
+                and r.get('experiment_validation_passed') is not False]
+        if not runs:
+            continue
+        model = next((r.get('model') for r in runs if r.get('model')), folder.name)
+        faults = [r for r in runs if r['expected_classification'] == 'degraded']
+        controls = [r for r in runs if r['expected_classification'] == 'healthy']
+        price = prices.get(model) or {}
+        cost = (sum(r['input_tokens'] * (price.get('input') or 0) + r['output_tokens'] * (price.get('output') or 0) for r in runs)
+                / 1e6 / len(runs)) if price.get('input') is not None else None
+        # Normalise to one run per case so models with different repeat counts compare directly.
+        repeats = len(runs) / max(1, len({r['case'] for r in runs}))
+        rows.append({'model': model, 'runs': len(runs), 'cases': len({r['case'] for r in runs}), 'repeats': repeats,
+                     'valid': sum(r['status'] == 'completed' and bool(r.get('classification')) for r in runs),
+                     'incident': sum(bool(r['incident_correct']) for r in runs),
+                     'faults': len(faults), 'service': sum(bool(r['localization_service_auto']) for r in faults),
+                     'cause': sum(bool(r['mechanism_effective']) for r in faults),
+                     'controls': len(controls), 'alarms': sum(r.get('classification') == 'degraded' for r in controls),
+                     'cost': cost, 'latency': latency(runs), 'by_problem': by_problem(runs)})
+        row = rows[-1]
+        for key in ('valid', 'incident', 'faults', 'service', 'cause', 'controls', 'alarms'):
+            row[key] = row[key] / repeats
+        row['by_problem'] = {k: [ok / repeats, n / repeats] for k, (ok, n) in row['by_problem'].items()}
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('evaluations', type=Path, nargs='+', help='Evaluation folders containing summary.json')
@@ -138,12 +186,15 @@ def main():
                         help='USD per million tokens per model; models without prices show tokens only')
     parser.add_argument('--name', action='append', default=[], metavar='SHA=NAME',
                         help='Display name for an agent source fingerprint (first 12 hex characters)')
+    parser.add_argument('--models', type=Path, nargs='*', default=[],
+                        help='Evaluation folders that ran the same agent with other models (shown in their own section)')
     parser.add_argument('--output', type=Path, default=ROOT / 'results/dashboard.html')
     args = parser.parse_args()
     names = dict(item.split('=', 1) for item in args.name)
     runs, evaluations, stats = collect([f for f in args.evaluations if f.is_dir()], names)
     prices = {k: v for k, v in load_json(args.prices, {}).items() if not k.startswith('_')}
-    data = {'runs': runs, 'evaluations': evaluations, 'prices': prices, 'stats': stats}
+    models = model_comparison([f for f in args.evaluations if f.is_dir()] + [f for f in args.models if f.is_dir()], prices)
+    data = {'runs': runs, 'evaluations': evaluations, 'prices': prices, 'stats': stats, 'models': models}
     page = TEMPLATE.read_text().replace('/*DASHBOARD_DATA*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/'))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(page)

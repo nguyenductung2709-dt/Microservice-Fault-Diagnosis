@@ -132,6 +132,15 @@ def score_monitor(run):
             'unsupported_claim_indices': None, 'source_matches_frozen': None, 'tool_errors': 0, 'input_tokens': 0, 'output_tokens': 0}
 
 
+def latency(rows):
+    """Median and 90th-percentile investigation time in seconds over runs that recorded it."""
+    times = sorted(r['elapsed_seconds'] for r in rows if isinstance(r.get('elapsed_seconds'), (int, float)))
+    if not times:
+        return None
+    pick = lambda q: times[min(len(times) - 1, int(q * (len(times) - 1) + .5))]
+    return {'median_seconds': round(pick(.5), 1), 'p90_seconds': round(pick(.9), 1), 'runs': len(times)}
+
+
 def group_metrics(subset):
     eligible = [r for r in subset if r['experiment_validation_passed'] is not False]
     faults = [r for r in eligible if r['expected_classification'] == 'degraded']
@@ -145,6 +154,7 @@ def group_metrics(subset):
                 component_localized=sum(bool(r['localization_component_auto']) for r in faults),
                 fault_mechanism_scored=len(judged), fault_mechanism_correct=sum(r['mechanism_effective'] for r in judged),
                 judge_human_pairs=len(both), judge_human_agreement=sum(r['mechanism_correct'] == r['mechanism_judge'] for r in both),
+                latency=latency(eligible),
                 # Case-level 95% intervals: repeats of one case are not independent evidence.
                 ci95={name: bootstrap_mean_ci(case_scores(rows, outcome)) for name, rows, outcome in (
                     ('incident_correct', eligible, lambda r: r['incident_correct']),
