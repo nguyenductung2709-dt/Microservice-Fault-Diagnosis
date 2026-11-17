@@ -40,3 +40,27 @@ def paired_difference(first, second, samples=5000, seed=0, level=.95):
     result.update(first_better=sum(d > 0 for d in differences), second_better=sum(d < 0 for d in differences),
                   ties=sum(d == 0 for d in differences))
     return result
+
+
+def cluster_bootstrap_ci(scores, cluster_of, samples=5000, seed=0, level=.95):
+    """Mean of per-case scores with an interval that resamples whole clusters (e.g. fault mechanisms).
+
+    Variants of one mechanism (mild, decoy, other timing) are not independent
+    evidence, so the honest unit of uncertainty is the mechanism, not the case.
+    """
+    clusters = {}
+    for case, value in scores.items():
+        clusters.setdefault(cluster_of[case], []).append(value)
+    if not clusters:
+        return None
+    groups = list(clusters.values())
+    rng = random.Random(seed)
+    means = []
+    for _ in range(samples):
+        drawn = [value for _ in groups for value in rng.choice(groups)]
+        means.append(sum(drawn) / len(drawn))
+    means.sort()
+    tail = (1 - level) / 2
+    values = [value for group in groups for value in group]
+    return {'mean': sum(values) / len(values), 'low': means[int(tail * samples)],
+            'high': means[min(samples - 1, int((1 - tail) * samples))], 'cases': len(values), 'clusters': len(groups)}

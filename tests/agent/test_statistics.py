@@ -1,9 +1,18 @@
 import unittest
 
-from statistics_utils import bootstrap_mean_ci, case_scores, paired_difference
+from statistics_utils import bootstrap_mean_ci, case_scores, cluster_bootstrap_ci, paired_difference
 
 
 class StatisticsTests(unittest.TestCase):
+    def test_cluster_interval_resamples_mechanisms_not_cases(self):
+        scores = {'a1': 1.0, 'a2': 1.0, 'a3': 1.0, 'b1': 0.0}
+        clusters = {'a1': 'a', 'a2': 'a', 'a3': 'a', 'b1': 'b'}
+        result = cluster_bootstrap_ci(scores, clusters)
+        self.assertEqual((result['mean'], result['cases'], result['clusters']), (.75, 4, 2))
+        # Drawing only mechanism b gives 0; drawing only a gives 1: far wider than resampling four cases.
+        self.assertEqual((result['low'], result['high']), (0.0, 1.0))
+        self.assertIsNone(cluster_bootstrap_ci({}, {}))
+
     def test_repeats_are_averaged_within_a_case_before_resampling(self):
         rows = [{'case': 'a', 'ok': True}, {'case': 'a', 'ok': False}, {'case': 'b', 'ok': True}, {'case': 'c', 'ok': None}]
         self.assertEqual(case_scores(rows, lambda r: r['ok']), {'a': .5, 'b': 1.0})

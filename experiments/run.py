@@ -362,7 +362,7 @@ def main():
     selection.add_argument("--all", action="store_true", help="Run every scenario in the catalog")
     selection.add_argument("--split", choices=("dev", "test"), help="Run every scenario in one fixed split")
     run.add_argument("--repeat", type=int, default=1)
-    run.add_argument("--split-override", help="Record cases under another split label, e.g. test-v2 for a second exam")
+    run.add_argument("--split-override", help="Record cases under another split label, e.g. test-v2 for a second test collection")
     run.add_argument("--quick", action="store_true", help="20-second phases for smoke validation")
     run.add_argument("--phase-seconds", type=float)
     run.add_argument("--baseline-seconds", type=float, help="Override baseline duration to test unequal phase timing")

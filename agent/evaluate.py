@@ -18,20 +18,39 @@ import sys
 from agent import DEFAULT_MODEL, DEFAULT_MAX_TURNS, DEFAULT_REASONING_EFFORT, load_environment, source_snapshot
 import baselines
 from scoring import localization as locate, mechanism_family
-from statistics_utils import bootstrap_mean_ci, case_scores, paired_difference
+from statistics_utils import bootstrap_mean_ci, case_scores, cluster_bootstrap_ci, paired_difference
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MONITORS = tuple('monitor-' + method for method in baselines.METHODS)
 
 
-def split_of(truth):
+def recorded_split(truth):
     """Recorded split, or the catalog split for cases collected before splits existed."""
     if truth.get('split'):
         return truth['split']
     sys.path.insert(0, str(ROOT / 'experiments'))
     from faults import SCENARIOS
     return SCENARIOS.get(truth['scenario'], {}).get('split', 'unassigned')
+
+
+def split_of(truth):
+    """Test cases were recorded in three collections (test, test-v2, test-v3) and form one test set."""
+    split = recorded_split(truth)
+    return 'test' if split.startswith('test') else split
+
+
+def expected_mechanism(truth):
+    """The expected fault mechanism, or the control's expected outcome."""
+    return truth.get('expected_diagnosis', {}).get('mechanism') or ('healthy' if truth['scenario'] == 'healthy' else truth['scenario'])
+
+
+def collection_of(truth):
+    """Which test collection a case was recorded in (1, 2 or 3); None outside the test set."""
+    split = recorded_split(truth)
+    if not split.startswith('test'):
+        return None
+    return int(split[len('test-v'):]) if split.startswith('test-v') else 1
 
 
 def score(run, review=None, judgements=None):
@@ -69,8 +88,8 @@ def score_agent(run, review=None, judgements=None):
     service_auto, component_auto = locate(truth.get('expected_diagnosis', {}).get('component'),
                                                 report.get('localized_service', '') if report else '')
     judged = (judgements or {}).get(run['id'], {}).get('mechanism_correct')
-    return {**run, 'scenario': truth['scenario'], 'split': split_of(truth),
-            'localization_service_auto': service_auto, 'localization_component_auto': component_auto,
+    return {**run, 'scenario': truth['scenario'], 'split': split_of(truth), 'collection': collection_of(truth),
+            'expected_mechanism': expected_mechanism(truth), 'localization_service_auto': service_auto, 'localization_component_auto': component_auto,
             'mechanism_judge': judged, 'mechanism_effective': mechanism if mechanism is not None else judged,
             'experiment_validation_passed': False if validation_audit and not validation_audit['passed'] else original_validation,
             'original_validation_passed': original_validation, 'validation_audit': validation_audit,
@@ -103,7 +122,7 @@ def score_monitor(run):
     service_auto, component_auto = locate(truth.get('expected_diagnosis', {}).get('component'), answer['localized_service'])
     family = mechanism_family(truth.get('expected_diagnosis', {}).get('mechanism'))
     correct = answer['mechanism_family'] == family if expected == 'degraded' else answer['classification'] == expected
-    return {**run, 'scenario': truth['scenario'], 'split': split_of(truth), 'status': 'completed',
+    return {**run, 'scenario': truth['scenario'], 'split': split_of(truth), 'collection': collection_of(truth), 'expected_mechanism': expected_mechanism(truth), 'status': 'completed',
             'experiment_validation_passed': False if audit and not audit['passed'] else truth.get('validation', {}).get('passed'),
             'expected_classification': expected, 'classification': answer['classification'],
             'incident_correct': answer['classification'] == expected,
@@ -132,7 +151,16 @@ def group_metrics(subset):
                     ('service_localized', faults, lambda r: bool(r['localization_service_auto'])),
                     ('component_localized', faults, lambda r: bool(r['localization_component_auto'])),
                     ('fault_mechanism_correct', judged, lambda r: r['mechanism_effective']),
-                    ('control_correct', controls, lambda r: r['incident_correct']))})
+                    ('control_correct', controls, lambda r: r['incident_correct']))},
+                # Mechanism-level intervals: mild/decoy/timing variants of one mechanism are not independent.
+                ci95_by_mechanism={name: cluster_bootstrap_ci(case_scores(rows, outcome), {r['case']: r.get('expected_mechanism', r['scenario']) for r in rows})
+                                   for name, rows, outcome in (
+                    ('fault_mechanism_correct', judged, lambda r: r['mechanism_effective']),
+                    ('service_localized', faults, lambda r: bool(r['localization_service_auto'])))},
+                by_mechanism={m: dict(runs=len(rs), correct=sum(bool(primary_outcome(r)) for r in rs),
+                                      cases=len({r['case'] for r in rs}))
+                              for m in sorted({r.get('expected_mechanism', r['scenario']) for r in eligible})
+                              for rs in [[r for r in eligible if r.get('expected_mechanism', r['scenario']) == m]]})
 
 
 def primary_outcome(row):
@@ -171,10 +199,14 @@ def summarize(folder):
         dict(id=f'{mode}-{Path(case).name}', case=case, mode=mode, answer=answer)
         for case in cases for method, answer in baselines.diagnose(case).items() for mode in ['monitor-' + method]]
     rows = [score(run, review, judgements) for run in runs]
-    groups, by_split = {}, {}
+    groups, by_split, by_collection = {}, {}, {}
     for mode in sorted({r['mode'] for r in rows}):
         by_split[mode] = {split: group_metrics([r for r in rows if r['mode'] == mode and r['split'] == split])
                           for split in sorted({r['split'] for r in rows if r['mode'] == mode})}
+        collections = sorted({r['collection'] for r in rows if r['mode'] == mode and r['collection'] is not None})
+        if len(collections) > 1:
+            by_collection[mode] = {str(c): group_metrics([r for r in rows if r['mode'] == mode and r['collection'] == c])
+                                   for c in collections}
     for mode in sorted({r['mode'] for r in rows} - set(MONITORS)):
         subset = [r for r in rows if r['mode'] == mode]
         eligible = [r for r in subset if r['experiment_validation_passed'] is not False]
@@ -196,7 +228,7 @@ def summarize(folder):
     result = {'method': 'Blind model subprocesses. Automatic incident classification and completion checks. Mechanisms and unsupported claims require explicit reviewer assessment; null is pending, never a pass. '
                         'by_split scores localization by rule (first named service; exact component), fault mechanisms by human review where present and otherwise by the LLM judge, '
                         'and monitoring baselines by mechanism family. Report test-split results only from a frozen agent. Historical-window repeats assess run variability, not generalization to new faults.',
-              'groups': groups, 'by_split': by_split, 'runs': rows}
+              'groups': groups, 'by_split': by_split, 'by_collection': by_collection, 'runs': rows}
     (folder / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(by_split, indent=2))
 
@@ -330,7 +362,7 @@ def main():
     summary = sub.add_parser('summarize')
     summary.add_argument('output', type=Path)
     comparing = sub.add_parser('compare', help='Paired, case-level comparison of two scored groups on shared cases')
-    comparing.add_argument('first', help='<evaluation folder>:<mode>, e.g. .../heldout-v2:structured')
+    comparing.add_argument('first', help='<evaluation folder>:<mode>, e.g. .../evaluations/tests:structured')
     comparing.add_argument('second')
     comparing.add_argument('--split', default='test')
     judging = sub.add_parser('judge', help='Grade fault mechanisms with an LLM judge; human review still overrides')

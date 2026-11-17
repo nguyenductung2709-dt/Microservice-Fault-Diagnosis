@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evaluate import score, baseline_agent, snapshot_agent
+from evaluate import score, baseline_agent, snapshot_agent, split_of, collection_of
 from agent import source_snapshot
 from report import Claim, Diagnosis
 
@@ -31,6 +31,12 @@ class EvaluationTests(unittest.TestCase):
         reviewed = score(self.run_info, {'one': {'mechanism_correct': False, 'unsupported_claim_indices': [0]}})
         self.assertFalse(reviewed['mechanism_correct'])
         self.assertEqual(reviewed['unsupported_claim_indices'], [0])
+
+    def test_test_collections_form_one_test_set(self):
+        self.assertEqual([split_of({'split': s, 'scenario': 'x'}) for s in ('test', 'test-v2', 'test-v3', 'dev')],
+                         ['test', 'test', 'test', 'dev'])
+        self.assertEqual([collection_of({'split': s, 'scenario': 'x'}) for s in ('test', 'test-v2', 'test-v3', 'dev')],
+                         [1, 2, 3, None])
 
     def test_invalid_review_indices_are_rejected(self):
         with self.assertRaises(ValueError):
