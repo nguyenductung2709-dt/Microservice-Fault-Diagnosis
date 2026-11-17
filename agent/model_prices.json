@@ -1,8 +1,33 @@
 {
-  "_comment": "USD per million tokens. Fill in from your provider's current price list; null hides cost and shows tokens only. cached_input applies to cached prompt tokens and falls back to input. gpt-6-luna: third-party listed rates as of 2026-11-17; verify on the provider billing page.",
+  "_comment": "USD per million tokens. Fill in from your provider's current price list; null hides cost and shows tokens only. cached_input applies to cached prompt tokens and falls back to input. gpt-6-luna: third-party listed rates as of 2026-11-17; verify on the provider billing page. rightnow:* models: RightNow AI listed rates as of 2026-11-17. gpt-6-sol: OpenAI help page rate as of 2026-11-17. gpt-6.1-terra: third-party listed rates as of 2026-11-17.",
   "gpt-6-luna": {
     "input": 0.1,
     "cached_input": 0.01,
     "output": 0.5
+  },
+  "rightnow:deepseek-v4-1-flash": {
+    "input": 0.14,
+    "cached_input": 0.03,
+    "output": 0.58
+  },
+  "rightnow:glm-5-3-flash": {
+    "input": 0.11,
+    "cached_input": 0.03,
+    "output": 0.45
+  },
+  "rightnow:qwen3-8-27b": {
+    "input": 0.1,
+    "cached_input": 0.01,
+    "output": 0.4
+  },
+  "gpt-6-sol": {
+    "input": 2.0,
+    "cached_input": 0.2,
+    "output": 10.0
+  },
+  "gpt-6.1-terra": {
+    "input": 1.0,
+    "cached_input": 0.05,
+    "output": 5.0
   }
 }

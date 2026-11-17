@@ -5,6 +5,7 @@ import copy
 import datetime
 import gzip
 import json
+import os
 import sys
 
 from agents import Agent, FunctionTool, ModelSettings, Runner, RunConfig, RunHooks, get_current_trace
@@ -16,6 +17,25 @@ from monitoring import TOOLS, BackendError
 from report import Diagnosis
 from evidence import describe_evidence
 from pydantic import ValidationError
+
+
+# Optional comparison of other model families (added 2026-11-17, after the agent was
+# frozen). Only the transport changes: same instructions, tools, budget and checks.
+# "rightnow:<model>" uses RightNow AI's Chat Completions API with RIGHTNOW_API_KEY;
+# any other model name keeps the original OpenAI Responses path unchanged.
+EXTERNAL_PROVIDERS = {'rightnow': ('https://api.rightnowai.co/v1', 'RIGHTNOW_API_KEY')}
+
+
+def model_provider(model):
+    """Return (provider, model name for that provider, whether it is an external provider)."""
+    prefix, separator, name = model.partition(':') if isinstance(model, str) else ('', '', model)
+    if not separator or prefix not in EXTERNAL_PROVIDERS:
+        return OpenAIProvider(use_responses=True), model, False
+    base_url, key_name = EXTERNAL_PROVIDERS[prefix]
+    key = os.environ.get(key_name)
+    if not key:
+        raise RuntimeError(f'Set {key_name} in the repository .env to use {prefix} models')
+    return OpenAIProvider(api_key=key, base_url=base_url, use_responses=False), name, True
 
 
 class UnverifiedClaims(Exception):
@@ -146,10 +166,15 @@ class Investigation(RunHooks):
 
 
     async def run(self, model, max_output_tokens, reasoning_effort, tracing):
-        self.tracing = tracing
-        settings = ModelSettings(max_tokens=max_output_tokens, truncation="disabled", store=False,
-                                 response_include=["reasoning.encrypted_content"],
-                                 reasoning=Reasoning(effort=reasoning_effort) if reasoning_effort != "auto" else None)
+        provider, model, external = model_provider(model)
+        self.tracing = tracing and not external  # never export third-party runs to OpenAI tracing
+        if external:
+            # Open models over Chat Completions: no stored responses, truncation or encrypted reasoning.
+            settings = ModelSettings(max_tokens=max_output_tokens)
+        else:
+            settings = ModelSettings(max_tokens=max_output_tokens, truncation="disabled", store=False,
+                                     response_include=["reasoning.encrypted_content"],
+                                     reasoning=Reasoning(effort=reasoning_effort) if reasoning_effort != "auto" else None)
         agent = Agent(name="Telemetry investigator", instructions=self.instructions, model=model,
                       model_settings=settings, tools=[self.tool(definition) for definition in TOOLS
                              if self.structured_queries or definition['name'] not in ('aggregate_logs', 'aggregate_metrics', 'summarize_timeseries', 'compare_log_distribution', 'compare_trace_paths')],
@@ -158,9 +183,9 @@ class Investigation(RunHooks):
         while len(self.usage) < self.max_turns:
             try:
                 result = await Runner.run(agent, prompt, hooks=self, max_turns=self.max_turns - len(self.usage),
-                                          run_config=RunConfig(model_provider=OpenAIProvider(use_responses=True),
+                                          run_config=RunConfig(model_provider=provider,
                                                                workflow_name="Hotel reservation RCA",
-                                                               tracing_disabled=not tracing, call_model_input_filter=self.prepare_input))
+                                                               tracing_disabled=not self.tracing, call_model_input_filter=self.prepare_input))
             except UnverifiedClaims as error:
                 # Continue with the exact SDK input/output history, including tool
                 # call IDs and encrypted reasoning. The global turn budget remains.
