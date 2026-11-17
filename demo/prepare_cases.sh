@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Record fresh demo incidents shortly before a presentation.
+# Record fresh demo incidents for live investigation.
 #
 # Jaeger and Loki keep 7 days of data, so a live investigation needs a recent
 # window. Each scenario takes about 7 minutes and lands in

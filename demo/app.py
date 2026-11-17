@@ -259,7 +259,7 @@ with st.sidebar:
     max_turns = st.slider('Max model turns', 2, 12, 12)
     st.divider()
     blind = st.toggle('Blind mode: hide fault names', value=False,
-                      help='Lists cases without revealing the injected fault, so the audience can guess before the reveal.')
+                      help='Lists cases without revealing the injected fault until the reveal.')
 
 st.markdown("<div class='step'>Step 1 · Choose an incident</div>", unsafe_allow_html=True)
 mode = st.radio('Input', ['Recorded incident', 'Saved run (instant replay)', 'Custom symptom (live)'],

@@ -28,7 +28,7 @@ finds the cause. On a fault family invented after the agent was frozen, it was r
 | [`hotel-reservation/`](hotel-reservation/) | The testbed: Go microservices, telemetry, Docker Compose |
 | [`experiments/`](experiments/) | Recording incidents: traffic, reversible faults, validation |
 | [`agent/`](agent/) | The agent, its tools, evaluation and LLM judge |
-| `demo/` | Streamlit app for live demos |
+| [`demo/`](demo/) | Streamlit app for live demos |
 | `tests/` | Python tests |
 
 ## Quick start
@@ -59,8 +59,7 @@ Live demo (pick a recorded incident, watch the agent investigate, then reveal th
 .venv/bin/python -m streamlit run demo/app.py
 ```
 
-Jaeger and Loki keep 7 days of data, so run `demo/prepare_cases.sh` to record fresh demo
-incidents before presenting.
+Jaeger and Loki keep 7 days of data; `demo/prepare_cases.sh` records fresh demo incidents.
 
 Web UIs: app http://localhost:5001 · Grafana http://localhost:3000 · Jaeger
 http://localhost:16686 · Prometheus http://localhost:9090
