@@ -156,7 +156,7 @@ dl.glossary dd { margin: 0; color: var(--text-secondary); }
   </header>
   <nav class="sections" aria-label="Sections"><div class="inner">
     <a href="#overview">Overview</a><a href="#comparison">Agent vs monitoring</a>
-    <a href="#problems">By problem</a><a href="#heldout">Held-out check</a><a href="#misses-card">Misses</a><a href="#part-side">Other models</a>
+    <a href="#problems">By problem</a><a href="#misses-card">Misses</a><a href="#part-side">Other models</a>
     <a href="#runs-card">Every run</a><a href="#method">Method</a>
     <span class="spacer"></span><button id="theme" type="button" aria-label="Toggle light or dark theme">Light / dark</button>
   </div></nav>
@@ -170,7 +170,7 @@ dl.glossary dd { margin: 0; color: var(--text-secondary); }
   <section class="card" id="comparison">
     <div class="eyebrow">01 · Agent vs monitoring</div>
     <h2>Who names the right cause?</h2>
-    <p class="sub">Share of fault runs where the method named the correct mechanism, for example "duplicate calls" rather than just "search is slow". The whisker is the 95% range when whole fault types are resampled, so it reflects how few distinct fault types there are.</p>
+    <p class="sub">Share of fault cases where the method named the correct mechanism, for example "duplicate calls" rather than just "search is slow". The whisker is the 95% range when whole fault types are resampled, so it reflects how few distinct fault types there are. Counts are per case: the agent ran every case 3 times and its runs are averaged (2.7 of 4 means 2.7 cases on average); monitoring methods are fixed rules and ran once.</p>
     <div class="legend"><span><span class="swatch" style="background:var(--series-1)"></span>AI agent</span><span><span class="swatch" style="background:var(--series-2)"></span>Monitoring method</span></div>
     <div id="bars"></div>
     <div class="scroll"><table id="methods"></table></div>
@@ -179,19 +179,12 @@ dl.glossary dd { margin: 0; color: var(--text-secondary); }
   <section class="card" id="problems">
     <div class="eyebrow">02 · By problem</div>
     <h2>Which problems can each method handle?</h2>
-    <p class="sub">Each cell counts correct runs for that problem. For faults, correct means naming the right mechanism. For healthy controls, correct means <em>not</em> raising a false alarm. The agent ran every case 3 times; monitoring methods are fixed rules and ran once.</p>
+    <p class="sub">Each cell counts correct cases for that problem, averaged over the agent's 3 runs per case. For faults, correct means naming the right mechanism. For healthy controls, correct means <em>not</em> raising a false alarm.</p>
     <div class="scroll"><table class="matrix" id="matrix"></table></div>
   </section>
 
-  <section class="card" id="heldout">
-    <div class="eyebrow">03 · Held-out check</div>
-    <h2>Does it hold on cases never used during development?</h2>
-    <p class="sub">The test cases were recorded in collections. Failures on collections 1 and 2 guided improvements to the agent. Collection 3 was recorded afterwards and never used for tuning. Collection 4 is a fault family invented after the agent was frozen, so the agent had never seen anything like it.</p>
-    <div class="scroll"><table id="collections"></table></div>
-  </section>
-
   <section class="card" id="misses-card">
-    <div class="eyebrow">04 · Misses</div>
+    <div class="eyebrow">03 · Misses</div>
     <h2>When the agent is wrong</h2>
     <p class="sub" id="miss-intro"></p>
     <div id="misses"></div>
@@ -199,7 +192,7 @@ dl.glossary dd { margin: 0; color: var(--text-secondary); }
 
   <div class="part" id="part-side">Part 2 · Side experiment <span class="tagline">the same frozen agent with other models</span></div>
   <section class="card" id="models-card" hidden>
-    <div class="eyebrow">05 · Models</div>
+    <div class="eyebrow">04 · Models</div>
     <h2>Does it depend on the model?</h2>
     <p class="sub">The same agent (instructions, tools, budget and evidence checks) run with other models. GPT-6 Luna is the main-result configuration and ran each case 3 times; the others ran each case once. To compare directly, every number here is per case: Luna's three runs are averaged, so all models are scored out of the same 26 fault cases and 9 controls. GPT-6.1 Terra is OpenAI's middle tier (about 6× Luna's cost per run here, and a newer version); the open models are priced like Luna. A valid report means the model followed the agent's evidence protocol to the end.</p>
     <div class="modelbars" id="modelbars" role="img" aria-label="Right cause by model"></div>
@@ -212,14 +205,14 @@ dl.glossary dd { margin: 0; color: var(--text-secondary); }
 
   <div class="part">Reference</div>
   <section class="card" id="runs-card">
-    <div class="eyebrow">06 · Every run</div>
+    <div class="eyebrow">05 · Every run</div>
     <div class="toolbar"><h2>Explore every investigation</h2><div class="filters" id="run-filters"></div></div>
     <p class="sub">Click a row to replay it: the text the agent received, each query it chose and a preview of the result, its diagnosis, and the judge's verdict.</p>
     <div class="scroll"><table id="runs"></table></div>
   </section>
 
   <section class="card" id="method">
-    <div class="eyebrow">07 · Method</div>
+    <div class="eyebrow">06 · Method</div>
     <h2>How to read this</h2>
     <dl class="glossary">
       <dt>Case</dt><dd>One recorded incident window (about 6 minutes) from the hotel-booking testbed. Each case is either an injected fault or a healthy control.</dd>
@@ -240,6 +233,9 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
 const of = (a, b) => b ? `${a} of ${b}` : '–';
+// Per-case values can be fractional when a method ran several times per case.
+const num = (v) => Number.isInteger(v) ? String(v) : v.toFixed(1);
+const ofn = (a, b) => b ? `${num(a)} of ${num(b)}` : '–';
 const fmtInt = (n) => n == null ? '–' : Math.round(n).toLocaleString();
 const dark = () => getComputedStyle(document.documentElement).colorScheme === 'dark';
 
@@ -249,7 +245,7 @@ const PROBLEMS = {
   dependency_latency:   ['Slow cache connection', 'Extra network delay to the rate cache; one variant adds a misleading CPU spike elsewhere'],
   cache_churn:          ['Cache keeps being cleared', 'Cache entries are deleted, so requests fall through to the database'],
   cpu_throttling:       ['CPU limit', 'The frontend gets a small CPU budget and is throttled'],
-  extra_computation:    ['Slow code (new family)', 'Geo does extra CPU work per lookup, like a bad deploy; nothing is throttled'],
+  extra_computation:    ['Slow code', 'Geo does extra CPU work per lookup, like a bad deploy; nothing is throttled'],
   call_amplification:   ['Duplicate calls', 'Search calls the rate service several times per request; each call stays fast'],
   lock_contention:      ['Waiting on a lock', 'Reservation requests queue on a slow critical section; CPU and dependencies look normal'],
   healthy:              ['Nothing wrong', 'No change at all'],
@@ -296,7 +292,8 @@ function score(method) {
     svc: faults.filter((r) => r.service_correct).length, cls: rs.filter((r) => r.incident_correct).length,
     controls: controls.length, alarms: controls.filter((r) => r.classification === 'degraded').length,
     cost: costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : null,
-    secs: avg('elapsed_seconds'), time: timing(rs), calls: avg('tool_calls'), cases: new Set(rs.map((r) => r.case)).size };
+    secs: avg('elapsed_seconds'), time: timing(rs), calls: avg('tool_calls'), cases: new Set(rs.map((r) => r.case)).size,
+    get rep() { return this.cases ? this.n / this.cases : 1; } };
 }
 
 function renderHero() {
@@ -309,9 +306,9 @@ function renderHero() {
     `Part 1 is the main result with GPT-6 Luna; Part 2 repeats the same agent with other models.`;
   const tile = (label, value, detail) => `<div class="tile"><div class="label">${label}</div><div class="value">${value}</div><div class="detail">${detail}</div></div>`;
   $('hero').innerHTML = `<div class="tiles">` +
-    tile('Right cause', pct(a.mech, a.faults), `${of(a.mech, a.faults)} fault runs · ${base.map((b) => `${esc(b.m.toLowerCase())} ${pct(b.mech, b.faults)}`).join(' · ')}`) +
-    tile('Right service', pct(a.svc, a.faults), `${of(a.svc, a.faults)} fault runs · best monitoring ${pct(Math.max(...base.map((b) => b.svc / b.faults * 100)), 100)}`) +
-    tile('False alarms', `${a.alarms} of ${a.controls}`, 'healthy-control runs flagged as incidents') +
+    tile('Right cause', pct(a.mech, a.faults), `${ofn(a.mech / a.rep, a.faults / a.rep)} fault cases · ${base.map((b) => `${esc(b.m.toLowerCase())} ${pct(b.mech, b.faults)}`).join(' · ')}`) +
+    tile('Right service', pct(a.svc, a.faults), `${ofn(a.svc / a.rep, a.faults / a.rep)} fault cases · best monitoring ${pct(Math.max(...base.map((b) => b.svc / b.faults * 100)), 100)}`) +
+    tile('False alarms', ofn(a.alarms / a.rep, a.controls / a.rep), `healthy controls flagged as incidents (${of(a.alarms, a.controls)} runs)`) +
     tile('Cost per investigation', a.cost != null ? '$' + a.cost.toFixed(3) : fmtInt(a.rs.reduce((s, r) => s + r.input_tokens, 0) / a.n) + ' tok', a.cost != null ? `$${(a.cost * a.n).toFixed(2)} for all ${a.n} runs` : 'input tokens per run') +
     tile('Time per investigation', a.time ? fmtTime(a.time.median) : '–', a.time ? `median · 90% finish within ${fmtTime(a.time.p90)} · ${Math.round(a.calls)} queries on average` : '') +
     `</div>`;
@@ -356,14 +353,15 @@ function renderBars() {
     const labelX = Math.max(x(r.rate), r.ci ? x(r.ci.high) : 0) + 8;
     svg += `<text x="${labelX}" y="${y + barH / 2 + 5}" class="strong">${pct(r.mech, r.faults)}</text>`;
     const range = r.ci ? `<br>95% range: ${Math.round(r.ci.low * 100)}–${Math.round(r.ci.high * 100)}%` : '';
-    svg += `<rect x="0" y="${y - gap / 2}" width="${width}" height="${barH + gap}" fill="transparent" data-tip="${esc(`<b>${esc(r.m)}</b><br>Right cause: ${of(r.mech, r.faults)} fault runs${range}`)}"/>`;
+    svg += `<rect x="0" y="${y - gap / 2}" width="${width}" height="${barH + gap}" fill="transparent" data-tip="${esc(`<b>${esc(r.m)}</b><br>Right cause: ${ofn(r.mech / r.rep, r.faults / r.rep)} fault cases${r.rep > 1 ? ` (${of(r.mech, r.faults)} runs)` : ''}${range}`)}"/>`;
   });
   $('bars').innerHTML = svg + '</svg>';
   bindTips($('bars'));
-  $('methods').innerHTML = `<thead><tr><th>Method</th><th class="num">Right cause</th><th class="num">Right service</th><th class="num">Incident vs healthy</th><th class="num">False alarms</th><th class="num">Time per run</th><th class="num">Cost per run</th></tr></thead><tbody>` +
-    rows.map((r) => `<tr><td>${r.m === AGENT ? '<b>' + show(r.m) + '</b>' : esc(r.m)}</td><td class="num">${of(r.mech, r.faults)} (${pct(r.mech, r.faults)})</td>` +
-      `<td class="num">${of(r.svc, r.faults)} (${pct(r.svc, r.faults)})</td><td class="num">${of(r.cls, r.n)}</td>` +
-      `<td class="num">${of(r.alarms, r.controls)}</td><td class="num">${r.m === AGENT ? (r.time ? fmtTime(r.time.median) + ` <span class="desc">(p90 ${fmtTime(r.time.p90)})</span>` : '–') : '&lt; 1 s'}</td>` +
+  $('methods').innerHTML = `<thead><tr><th>Method</th><th class="num">Runs per case</th><th class="num">Right cause</th><th class="num">Right service</th><th class="num">Incident vs healthy</th><th class="num">False alarms</th><th class="num">Time per run</th><th class="num">Cost per run</th></tr></thead><tbody>` +
+    rows.map((r) => `<tr><td>${r.m === AGENT ? '<b>' + show(r.m) + '</b>' : esc(r.m)}</td><td class="num">${num(r.rep)}</td>` +
+      `<td class="num">${ofn(r.mech / r.rep, r.faults / r.rep)} (${pct(r.mech, r.faults)})</td>` +
+      `<td class="num">${ofn(r.svc / r.rep, r.faults / r.rep)} (${pct(r.svc, r.faults)})</td><td class="num">${ofn(r.cls / r.rep, r.n / r.rep)}</td>` +
+      `<td class="num">${ofn(r.alarms / r.rep, r.controls / r.rep)}</td><td class="num">${r.m === AGENT ? (r.time ? fmtTime(r.time.median) + ` <span class="desc">(p90 ${fmtTime(r.time.p90)})</span>` : '–') : '&lt; 1 s'}</td>` +
       `<td class="num">${r.m === AGENT ? (r.cost != null ? '$' + r.cost.toFixed(3) : '–') : '$0'}</td></tr>`).join('') + '</tbody>';
 }
 
@@ -389,9 +387,10 @@ function renderMatrix() {
         `<div class="desc">${esc(PROBLEMS[k]?.[1] ?? '')} · ${cases} case${cases > 1 ? 's' : ''}</div></td>`;
       for (const m of methods) {
         const mine = rs.filter((r) => r.method === m), ok = mine.filter(correct).length;
+        const rep = mine.length / Math.max(1, new Set(mine.map((r) => r.case)).size);
         if (!mine.length) { html += '<td class="cell na">–</td>'; continue; }
         const c = cellColor(ok / mine.length);
-        html += `<td class="cell" style="background:${c.bg};color:${c.ink}" data-tip="${esc(`<b>${esc(PROBLEMS[k]?.[0] ?? k)}</b> · ${esc(m)}<br>${ok} of ${mine.length} runs correct`)}">${ok}/${mine.length}</td>`;
+        html += `<td class="cell" style="background:${c.bg};color:${c.ink}" data-tip="${esc(`<b>${esc(PROBLEMS[k]?.[0] ?? k)}</b> · ${esc(m)}<br>${ofn(ok / rep, mine.length / rep)} cases correct${rep > 1 ? ` (${of(ok, mine.length)} runs)` : ''}`)}">${num(ok / rep)}/${num(mine.length / rep)}</td>`;
       }
       html += '</tr>';
     }
@@ -400,22 +399,6 @@ function renderMatrix() {
   bindTips($('matrix'));
 }
 
-function renderCollections() {
-  const cols = [...new Set(runs.map((r) => r.collection).filter((c) => c != null))].sort();
-  const used = { 1: 'Yes', 2: 'Yes', 3: 'No (held out)', 4: 'No (new fault family, added after freezing)' };
-  const base = methods.filter((m) => m !== AGENT);
-  let html = `<thead><tr><th>Collection</th><th>Used to improve the agent?</th><th class="num">Cases</th><th class="num">Agent · GPT-6 Luna: right cause</th>${base.map((m) => `<th class="num">${esc(m)}</th>`).join('')}<th class="num">Agent false alarms</th></tr></thead><tbody>`;
-  for (const c of cols) {
-    const rs = runs.filter((r) => r.collection === c);
-    const s = (m) => { const f = rs.filter((r) => r.method === m && r.expected === 'degraded'); return [f.filter((r) => r.mechanism_correct).length, f.length]; };
-    const [am, an] = s(AGENT), ctl = rs.filter((r) => r.method === AGENT && r.expected === 'healthy');
-    html += `<tr><td style="white-space:nowrap">Collection ${c}</td><td>${used[c] ?? '–'}</td><td class="num">${new Set(rs.map((r) => r.case)).size}</td>` +
-      `<td class="num"><b>${of(am, an)} (${pct(am, an)})</b></td>` +
-      base.map((m) => { const [k, n] = s(m); return `<td class="num">${of(k, n)}</td>`; }).join('') +
-      `<td class="num">${of(ctl.filter((r) => r.classification === 'degraded').length, ctl.length)}</td></tr>`;
-  }
-  $('collections').innerHTML = html + '</tbody>';
-}
 
 function renderMisses() {
   const misses = runs.filter((r) => r.method === AGENT && !correct(r));
@@ -486,9 +469,6 @@ function renderFootnote() {
 
 const MODEL_NAMES = { 'gpt-6-luna': 'GPT-6 Luna (main result)', 'gpt-6-sol': 'GPT-6 Sol', 'gpt-6.1-terra': 'GPT-6.1 Terra', 'rightnow:deepseek-v4-1-flash': 'DeepSeek V4.1 Flash',
   'rightnow:glm-5-3-flash': 'GLM 5.3 Flash', 'rightnow:qwen3-8-27b': 'Qwen3.8 27B' };
-// Per-case values can be fractional for models averaged over several runs per case.
-const num = (v) => Number.isInteger(v) ? String(v) : v.toFixed(1);
-const ofn = (a, b) => b ? `${num(a)} of ${num(b)}` : '–';
 function renderModels() {
   const rows = (DATA.models || []).slice().sort((a, b) =>
     (a.model === 'gpt-6-luna' ? -1 : b.model === 'gpt-6-luna' ? 1 : 0) || b.cause / (b.faults || 1) - a.cause / (a.faults || 1));
@@ -531,16 +511,16 @@ function renderFindings() {
   const cards = [];
   const card = (stat, unit, claim, detail, side) => cards.push(`<div class="finding${side ? ' side' : ''}"><div class="kind">${side ? 'Side experiment' : 'Main result'}</div><div class="stat">${stat}<small>${unit}</small></div><div class="claim">${claim}</div><div class="detail">${detail}</div></div>`);
   if (best) card(pct(a.mech, a.faults), 'vs ' + pct(best.mech, best.faults), 'Names the cause about twice as often as monitoring',
-    `${a.mech} of ${a.faults} fault runs, against ${best.mech} of ${best.faults} for ${esc(best.m.toLowerCase())}, the strongest monitoring method.`);
+    `${ofn(a.mech / a.rep, a.faults / a.rep)} fault cases, against ${best.mech} of ${best.faults} for ${esc(best.m.toLowerCase())}, the strongest monitoring method.`);
   const hiddenKeys = [...new Set(runs.filter((r) => r.expected === 'degraded').map((r) => r.expected_mechanism))]
     .filter((k) => base.every((b) => !runs.some((r) => r.method === b.m && r.expected_mechanism === k && correct(r))));
   const hidden = runs.filter((r) => r.method === AGENT && hiddenKeys.includes(r.expected_mechanism));
-  if (hidden.length) card(of(hidden.filter(correct).length, hidden.length), 'runs', 'Finds causes that monitoring cannot name',
+  if (hidden.length) card(ofn(hidden.filter(correct).length / a.rep, hidden.length / a.rep), 'cases', 'Finds causes that monitoring cannot name',
     `On ${hiddenKeys.map((k) => (PROBLEMS[k]?.[0] ?? k).toLowerCase()).join(' and ')}, both monitoring methods scored zero.`);
   const fresh = runs.filter((r) => r.method === AGENT && r.collection === 4 && r.expected === 'degraded');
   if (fresh.length) {
     const freshBase = runs.filter((r) => r.method === best?.m && r.collection === 4 && r.expected === 'degraded');
-    card(of(fresh.filter(correct).length, fresh.length), 'runs', 'Handles a fault type it has never seen',
+    card(ofn(fresh.filter(correct).length / a.rep, fresh.length / a.rep), 'cases', 'Handles a fault type it has never seen',
       `Slow code in geo was invented after the agent was frozen. ${esc(best?.m ?? 'Monitoring')}: ${of(freshBase.filter(correct).length, freshBase.length)}.`);
   }
   const models = (DATA.models || []).filter((r) => r.faults);
@@ -557,7 +537,7 @@ function renderFindings() {
   $('eyebrow').textContent = `Evaluation results · ${a.cases} incidents · ${a.n} agent runs`;
 }
 
-function render() { renderFindings(); renderModels(); renderHero(); renderBars(); renderMatrix(); renderCollections(); renderMisses(); renderRuns(); renderFootnote(); }
+function render() { renderFindings(); renderModels(); renderHero(); renderBars(); renderMatrix(); renderMisses(); renderRuns(); renderFootnote(); }
 render();
 addEventListener('resize', renderBars);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { renderBars(); renderMatrix(); });

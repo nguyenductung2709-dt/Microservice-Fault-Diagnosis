@@ -9,17 +9,17 @@ focusing on faults that dashboards and alerts cannot name.
 
 ## Result
 
-On 35 recorded incidents (26 faults, 9 healthy controls), with GPT-6 Luna, 3 runs each:
+On 35 recorded incidents (26 faults, 9 healthy controls), with GPT-6 Luna (3 runs per case, averaged):
 
 | | Right cause | Right service | False alarms |
 |---|---|---|---|
-| **Agent** | **79%** | **100%** | 2 of 27 |
+| **Agent** | **79%** | **100%** | 0.7 of 9 |
 | Alert rules | 38% | 54% | 5 of 9 |
 | Correlation ranking | 19% | 46% | 0 of 9 |
 
 Both monitoring methods score zero on duplicate calls and lock contention, where the agent
-finds the cause. On a fault family invented after the agent was frozen, it was right in
-11 of 12 runs. The same agent reaches 96% with GPT-6.1 Terra and 0–12% with small open models.
+finds the cause. On a fault family invented after the agent was frozen, it was right on
+3.7 of 4 cases on average. The same agent reaches 96% with GPT-6.1 Terra and 0–12% with small open models.
 
 ## Repository
 

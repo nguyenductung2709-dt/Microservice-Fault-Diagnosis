@@ -59,7 +59,7 @@ class CaseTests(unittest.TestCase):
             finally:
                 runner.ARTIFACTS = original
             self.assertEqual([(c['collection'], c['fresh'], c['problem']) for c in cases],
-                             [('Demo recording', True, 'Slow code, new family'), ('Collection 2', False, 'Duplicate calls')])
+                             [('Demo recording', True, 'Slow code'), ('Collection 2', False, 'Duplicate calls')])
 
 
 if __name__ == '__main__':

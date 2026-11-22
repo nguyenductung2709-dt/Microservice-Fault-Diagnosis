@@ -18,7 +18,7 @@ SOURCES = ('demo-cases/**/agent_input/incident.json', 'heldout-v*/**/agent_input
 # Plain-language fault names, matching the results dashboard.
 PROBLEMS = {'database_latency': 'Slow database connection', 'dependency_latency': 'Slow cache connection',
             'cache_churn': 'Cache keeps being cleared', 'cpu_throttling': 'CPU limit',
-            'extra_computation': 'Slow code, new family', 'call_amplification': 'Duplicate calls',
+            'extra_computation': 'Slow code', 'call_amplification': 'Duplicate calls',
             'lock_contention': 'Waiting on a lock', 'no_user_impact': 'Unrelated CPU spike',
             'workload_composition': 'Traffic mix changed'}
 
