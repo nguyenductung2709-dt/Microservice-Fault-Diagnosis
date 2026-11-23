@@ -241,15 +241,11 @@ and were marked "unresolved", and Qwen cited queries that never ran.
 
 ## 6. Future work
 
-**More realistic faults and systems:** we designed all faults ourselves; faults from an
-  independent chaos-engineering tool, a larger application (e.g. TrainTicket) and real
-  incidents would make the results more convincing.
+**More realistic tests.** Although the fault incidents that we created can be seen on real production system, because we created all the faults ourselves, the scale of the application and the faults are not big compared to real production microservices application. Testing on a bigger app, with faults we didn't design, and ideally on real incidents would make the results more convincing.
 
-**Harder incidents:** several faults at once, gradual degradation, noisier traffic.
+**Harder problems.**  Right now each test has only one fault, it starts suddenly, and the traffic is steady. Real systems are messier, so next we would test several faults at once, problems that build up slowly, and busier, less predictable traffic.
 
-**Stronger evaluation:** published RCA methods as baselines, more incidents per fault type, an independent judge and systematic human review.
-
-**Agent improvements:** verify claims one by one instead of discarding the whole cause, and reduce cost and time per run for continuous use.
+**Fairer comparison.** Compare against existing research tools for finding root causes, test more cases of each fault, and have people check the grading instead of relying only on LLM-as-a-judge.
 
 ## Run it yourself
 
