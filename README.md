@@ -15,7 +15,7 @@ In a microservice application, a single user request can pass through multiple s
 - **RQ1:** Given only a symptom, can an LLM agent with read-only access to metrics, logs and
   traces identify the root cause (service and mechanism) of performance faults that standard
   monitoring cannot name, without raising false alarms on healthy systems?
-- **RQ2:** How much does the agent's performance depend on the underlying LLM?
+- **RQ2:** How much does the agent's performance depend on the LLM?
 
 ## 2. Approach
 
@@ -235,17 +235,17 @@ and were marked "unresolved", and Qwen cited queries that never ran.
 
 **The model choice is very important to the agent.** With the same tools and instructions, results ranged from 0% to 96%. The small models could not follow the process; they returned broken reports or cited queries they never ran. A stronger model, on the other hand, was both more accurate and faster.
 
-**Good tools are more important then long instructions.** Our biggest improvement came from one tool that shows how each request's path changed during the incident. If we added more instructions into the prompt, it would only help that specific case and could not be generalized for other cases.
+**Good tools are more important than long instructions.** Our biggest improvement came from one tool that shows how each request's path changed during the incident. If we added more instructions into the prompt, it would only help that specific case and could not be generalized for other cases.
 
 **Make the agent show its proof.** AI can sound confident even when it is wrong, so we made the agent back every claim with data, and we double-check that data automatically.
 
 ## 6. Future work
 
-**More realistic tests.** Although the fault incidents that we created can be seen on real production system, because we created all the faults ourselves, the scale of the application and the faults are not big compared to real production microservices application. Testing on a bigger app, with faults we didn't design, and ideally on real incidents would make the results more convincing.
+**More realistic tests.** Although the fault incidents that we created can be seen on real production system, because we created all the faults ourselves, the scale of the application and the faults are not big compared to real production microservices application. Testing on a bigger app, with real incidents would make the results more convincing.
 
 **Harder problems.**  Right now each test has only one fault, it starts suddenly, and the traffic is steady. Real systems are messier, so next we would test several faults at once, problems that build up slowly, and busier, less predictable traffic.
 
-**Fairer comparison.** Compare against existing research tools for finding root causes, test more cases of each fault, and have people check the grading instead of relying only on LLM-as-a-judge.
+**Fairer comparison.** Compare against existing research tools for finding root causes, test more cases of each fault, and have experts manually check the evaluation results without relying too much on LLM-as-a-judge.
 
 ## Run it yourself
 
