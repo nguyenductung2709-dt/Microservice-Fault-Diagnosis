@@ -196,7 +196,7 @@ func ServeGRPC(ctx context.Context, server *grpc.Server, listener net.Listener) 
 	return err
 }
 
-func ServeHTTP(ctx context.Context, server *http.Server, tls bool) error {
+func ServeHTTP(ctx context.Context, server *http.Server) error {
 	finished := make(chan struct{})
 	stopped := make(chan struct{})
 	go func() {
@@ -214,12 +214,7 @@ func ServeHTTP(ctx context.Context, server *http.Server, tls bool) error {
 		case <-finished:
 		}
 	}()
-	var err error
-	if tls {
-		err = server.ListenAndServeTLS("x509/server_cert.pem", "x509/server_key.pem")
-	} else {
-		err = server.ListenAndServe()
-	}
+	err := server.ListenAndServe()
 	close(finished)
 	<-stopped
 	if errors.Is(err, http.ErrServerClosed) {

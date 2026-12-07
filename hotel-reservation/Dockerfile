@@ -11,7 +11,6 @@ COPY dialer/ dialer/
 COPY faultpolicy/ faultpolicy/
 COPY registry/ registry/
 COPY services/ services/
-COPY tls/ tls/
 COPY observability/ observability/
 COPY tune/ tune/
 

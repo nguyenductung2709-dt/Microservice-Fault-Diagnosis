@@ -143,19 +143,6 @@ def measurement_problem(plan, descriptor, field, windows):
     return None
 
 
-def comparison_intervals(comparison, sources):
-    source = sources[comparison.query_id]
-    seen = set()
-    while source.get('reused_query_id') and source['reused_query_id'] not in seen:
-        seen.add(source['reused_query_id'])
-        source = sources[source['reused_query_id']]
-    if 'windows' in source:
-        return [(unix_ns(row['start_utc']), unix_ns(row['end_utc']))
-                for label in (comparison.baseline, comparison.compared)
-                for row in source['windows'] if row['label'] == label]
-    return [(unix_ns(stamp), unix_ns(stamp)) for stamp in (comparison.baseline, comparison.compared)]
-
-
 def selected_descriptor(source, row, field):
     descriptor = source.get('evidence', {})
     group = next((g for g in descriptor.get('groups', []) if g['id'] == row.get('group')), None)

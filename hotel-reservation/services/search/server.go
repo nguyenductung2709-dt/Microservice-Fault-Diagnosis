@@ -14,7 +14,6 @@ import (
 	geo "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/geo/proto"
 	rate "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/rate/proto"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/search/proto"
-	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
 	_ "github.com/mbobakov/grpc-consul-resolver"
 	"github.com/rs/zerolog"
@@ -62,10 +61,6 @@ func (s *Server) Run(ctx context.Context) error {
 			PermitWithoutStream: true,
 		}),
 		observability.GRPCServerOption(s.TracerProvider),
-	}
-
-	if tlsopt := tls.GetServerOpt(); tlsopt != nil {
-		opts = append(opts, tlsopt)
 	}
 
 	srv := grpc.NewServer(opts...)

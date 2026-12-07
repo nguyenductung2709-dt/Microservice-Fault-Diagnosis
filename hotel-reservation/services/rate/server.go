@@ -13,7 +13,6 @@ import (
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/registry"
 	pb "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/rate/proto"
-	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -59,10 +58,6 @@ func (s *Server) Run(ctx context.Context) error {
 			PermitWithoutStream: true,
 		}),
 		observability.GRPCServerOption(s.TracerProvider),
-	}
-
-	if tlsopt := tls.GetServerOpt(); tlsopt != nil {
-		opts = append(opts, tlsopt)
 	}
 
 	srv := grpc.NewServer(opts...)

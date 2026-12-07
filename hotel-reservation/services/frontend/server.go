@@ -20,7 +20,6 @@ import (
 	review "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/review/proto"
 	search "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/search/proto"
 	user "github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/services/user/proto"
-	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	_ "github.com/mbobakov/grpc-consul-resolver"
 	"github.com/rs/zerolog/log"
 	"go.opentelemetry.io/otel/trace"
@@ -103,19 +102,12 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.Handle("/cinema", observability.HTTPHandler(s.TracerProvider, "/cinema", http.HandlerFunc(s.cinemaHandler)))
 	mux.Handle("/reservation", observability.HTTPHandler(s.TracerProvider, "/reservation", http.HandlerFunc(s.reservationHandler)))
 
-	tlsconfig := tls.GetHttpsOpt()
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%d", s.Port),
 		Handler: mux,
 	}
-	if tlsconfig != nil {
-		log.Info().Str("event", "http.server.starting").Str("network.protocol.name", "https").Int("server.port", s.Port).Msg("Starting frontend HTTP server")
-		srv.TLSConfig = tlsconfig
-		return observability.ServeHTTP(ctx, srv, true)
-	} else {
-		log.Info().Str("event", "http.server.starting").Str("network.protocol.name", "http").Int("server.port", s.Port).Msg("Starting frontend HTTP server")
-		return observability.ServeHTTP(ctx, srv, false)
-	}
+	log.Info().Str("event", "http.server.starting").Str("network.protocol.name", "http").Int("server.port", s.Port).Msg("Starting frontend HTTP server")
+	return observability.ServeHTTP(ctx, srv)
 }
 
 func (s *Server) initSearchClient(name string) error {

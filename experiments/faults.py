@@ -192,11 +192,6 @@ SCENARIOS.update({
     'geo-extra-computation-decoy': {**GEO_EXTRA_COMPUTATION, 'title': 'Geo extra computation with an unrelated CPU decoy',
         'decoy': DECOY},
 })
-TEST_COLLECTION_4 = ('geo-extra-computation', 'geo-extra-computation-decoy')
-
-TEST_COLLECTION_3 = ('reservation-lock-contention-mild', 'reservation-lock-contention-decoy', 'search-duplicate-rates-mild',
-           'reservation-cpu-throttle', 'healthy')
-
 # Fixed before collecting held-out cases. Tune only on dev; report test once.
 DEV = ('healthy', 'workload-mix', 'profile-cache-churn', 'profile-db-latency', 'frontend-cpu-throttle')
 for _name, _definition in SCENARIOS.items():

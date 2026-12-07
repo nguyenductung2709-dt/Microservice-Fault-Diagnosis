@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/observability"
-	"github.com/delimitrou/DeathStarBench/tree/master/hotelReservation/tls"
 	consul "github.com/hashicorp/consul/api"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
@@ -41,11 +40,7 @@ func Dial(name string, opts ...DialOption) (*grpc.ClientConn, error) {
 			Timeout:             120 * time.Second,
 			PermitWithoutStream: false,
 		}),
-	}
-	if tlsopt := tls.GetDialOpt(); tlsopt != nil {
-		dialopts = append(dialopts, tlsopt)
-	} else {
-		dialopts = append(dialopts, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
 	}
 
 	for _, fn := range opts {

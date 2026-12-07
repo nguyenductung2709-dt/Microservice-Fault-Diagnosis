@@ -1,6 +1,5 @@
 .git
 bin
-observability/validation
 .env
 .env.*
 **/*.log
