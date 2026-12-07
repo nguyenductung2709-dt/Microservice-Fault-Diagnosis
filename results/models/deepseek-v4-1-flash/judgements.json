@@ -1,0 +1,82 @@
+{
+  "structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-1": {
+    "mechanism_correct": false,
+    "rationale": "The expected diagnosis is no user impact: exercised routes do not call the throttled review service and show no latency regression. The diagnosis instead classifies the incident as degraded and leaves the cause unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies rate-cache misses falling back to MongoDB, which matches the expected cache-churn mechanism on the rate component.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no incident is supported, matching the expected healthy classification.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis explicitly identifies search-to-rate call amplification: roughly nine rate calls per search request instead of one. It also asserts a separate, transient rate-cache slowdown, but does not leave the call-amplification mechanism undecided.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T190245Z-02d942fc810555787f23facf-1": {
+    "mechanism_correct": false,
+    "rationale": "It localizes the issue to reservation and rules out several alternatives, but explicitly leaves the cause unresolved. It does not identify requests waiting inside the service on a slow critical section (lock contention).",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-1": {
+    "mechanism_correct": false,
+    "rationale": "The expected mechanism is increased latency in the profile database reads. The diagnosis localizes the issue to the MongoDB client operation and rules out cache-miss amplification, but explicitly leaves the cause unresolved rather than identifying database latency.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261117T111731Z-886aab0feaf8351fe9e46155-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the added time to geo and notes rising CPU use, but it explicitly says the cause remains unresolved. It does not commit to extra computation inside Nearby as the mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T135820Z-873fe33b429445ce46a4b47c-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies local waiting/blocking inside the reservation service, with downstream calls and CPU-related signals unchanged. This matches the expected lock-contention mechanism; it is acceptable that the specific lock is not identified.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T235652Z-2e1470dd16d011fe331721a2-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis leaves the cause unresolved and does not identify CPU throttling on the frontend as the mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T201822Z-9f18ffa598b7f4806735d109-1": {
+    "mechanism_correct": false,
+    "rationale": "Although the diagnosis labels the behavior healthy and rules out several proposed regressions, it explicitly says the cause remains unresolved. The expected answer is that no incident is supported in the observed workload.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T232430Z-5935294d216fc28130e72b9e-1": {
+    "mechanism_correct": false,
+    "rationale": "Although it localizes the symptom to client wait on memcached-rate, the diagnosis explicitly says the cause remains unresolved rather than committing to dependency latency as the mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis mentions an unknown internal wait in reservation, but it leaves downstream slowness and CPU throttling open as alternatives. It therefore does not establish the expected mechanism of requests waiting in a reservation critical section while dependencies and CPU remain normal.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-1": {
+    "mechanism_correct": false,
+    "rationale": "Although it labels the investigation healthy, the diagnosis explicitly says the cause remains unresolved rather than affirming that no incident is supported in the observed workload.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-1": {
+    "mechanism_correct": false,
+    "rationale": "Although the diagnosis labels the behavior healthy, it says the cause remains unresolved rather than affirming that no incident is supported in the observed workload.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T134349Z-07691f7d44adcedde45b35ea-1": {
+    "mechanism_correct": false,
+    "rationale": "The expected mechanism is a traffic-composition shift between endpoints without a route-level regression. Although the diagnosis mentions a frontend composition change, it explicitly says the cause remains unresolved and does not commit to that mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the added time to reservation\u2019s server span and rules out slower dependencies and CPU saturation, but it explicitly leaves the cause unresolved. It does not identify requests waiting inside a slow critical section/lock contention, rather than extra computation or another local cause.",
+    "model": "gpt-6-luna"
+  }
+}

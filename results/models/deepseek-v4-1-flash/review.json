@@ -1,0 +1,1602 @@
+{
+  "structured-20261114T221506Z-f361442700715141c2420fe4-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261114T211115Z-d1583c3b24dfb2f3b208bebd-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down while cache hits and reads per rate request stay unchanged.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises; operations per GetRates call stay comparable.",
+        "Search-to-rate calls slow down; geo and profile paths do not."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T201109Z-06552b53994b570495469046-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Use numerical aggregate windows or one unambiguous numerical time series for this comparison. Claim 2: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 3: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g1.b2', 'g1.b3', 'g1.b4', 'g1.b5', 'g1.b6', 'g2.b1', 'g2.b2', 'g2.b3', 'g2.b4', 'g2.b5', 'g2.b6', 'g3.b1', 'g3.b2', 'g3.b3', 'g3.b4', 'g3.b5', 'g3.b6', 'g4.b1', 'g4.b2', 'g4.b3', 'g4.b4', 'g4.b5', 'g4.b6'] Claim 4: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.b1', 'p1.b2', 'p1.b3', 'p1.b4', 'p2.b1', 'p2.b2', 'p2.b3', 'p2.b4', 'p3.b1', 'p3.b2', 'p3.b3', 'p3.b4', 'p4.b1', 'p4.b2', 'p4.b3', 'p4.b4', 'p5.b1', 'p5.b2', 'p5.b3', 'p5.b4', 'p6.b1', 'p6.b2', 'p6.b3', 'p6.b4'] Claim 5: Use numerical aggregate windows or one unambiguous numerical time series for this comparison.",
+        "query_ids": [
+          "query:22",
+          "query:10",
+          "query:11",
+          "query:15",
+          "query:20",
+          "query:17",
+          "query:18",
+          "query:23"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T235009Z-c0193bd72e981bb6855007ae-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "frontend",
+      "mechanism": "cpu_throttling",
+      "conclusion": "Frontend CPU throttling delays requests while dependency services remain available.",
+      "evidence_to_check": [
+        "Frontend CPU limit/throttling changes align with request latency.",
+        "Compare caller-side waiting with downstream service behavior."
+      ],
+      "limitations": [
+        "CPU throttling does not establish why an operator chose a quota."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "/hotels latency regressed in windows 22:02:10\u201322:04:09",
+        "query_ids": [
+          "query:6",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "b1",
+          "compared": "b2",
+          "direction": "increased",
+          "relative_tolerance": 1.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "No incident supported",
+        "query_ids": [
+          "query:1"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T132228Z-82556ad26ff0fbfd956d18ab-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261114T211825Z-889838db34c9c8942edbe636-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T135053Z-453effbd60146620d94981fb-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261117T111020Z-a0b4fceedbe63fc9facbc6c1-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "inference",
+        "text": "Rate's cache operation became ~5.5x slower per operation only in the 14:37:20\u201314:37:40 window (w4); w3 was at baseline 0.230 ms while w4 was 1.270 ms, and operations per GetRates request stayed 1.0 in both windows, so the extra time is per-operation slowness, not extra cache ops.",
+        "query_ids": [
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "duration_per_operation_ms",
+          "baseline": "w3",
+          "compared": "w4",
+          "direction": "increased",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "`GET /hotels` mean latency rose from 4.73 ms (w1) to 26.28 ms (w4) with 9.5% of requests above 50 ms; the w4-to-w1 ratio (~5.6x) is far outside the min\u2013max spread of the ordinary windows (w1 4.73, w5 8.15, w6 7.46 ms).",
+        "query_ids": [
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "mean",
+          "baseline": "w1",
+          "compared": "w4",
+          "direction": "increased",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The extra work is frequency, not per-call slowness: rate `GetRates` server calls rose from 1801/60s (ref_b1) to 16202/60s (aff_b3), 9.0x, and fell back to 1801/60s (post_b6); at 20 s resolution the step to 4856 calls happened between w1 and w2 and held at 5355\u20135400 through w4.",
+        "query_ids": [
+          "query:20",
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "ref_b1",
+          "compared": "aff_b3",
+          "direction": "increased",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The fan-out sits in search: sampled structure shows `search` client `rate.Rate/GetRates` calls per trace 0.5 (ref_b1) -> 4.5 (aff_b3) -> 0.5 (post_b6), and the rate server span count matches it, so all extra calls originate from search, and `search.Search/Nearby` mean rose 1.241 ms -> 12.649 ms (self time only 0.122 -> 0.723 ms), i.e. search's added latency is waiting on its rate calls.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "calls_per_trace",
+          "baseline": "p3.ref_b1",
+          "compared": "p3.aff_b3",
+          "direction": "increased",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Errors ruled out: every `/hotels` request in all three compared windows was HTTP 200 (only group g1=200 present), and frontend `outcome` was `success` in every six-bucket window, with the b3 change carried by 72 slow-but-successful requests.",
+        "query_ids": [
+          "query:8",
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "slow_count",
+          "baseline": "all.b1",
+          "compared": "all.b3",
+          "direction": "increased",
+          "relative_tolerance": 1.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Composition ruled out: `/hotels` traffic share was 0.500 in every bucket (g1.b1..g1.b6) and `/restaurants` stayed near baseline (1.631 ms b1 -> 2.146 ms b3 -> 1.224 ms b6), so the aggregate move (3.505 ms -> 8.592 ms -> 2.842 ms) comes from within-route `/hotels` performance, not mix.",
+        "query_ids": [
+          "query:6"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:6",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "MongoDB rate fallback ruled out: mongo_rate operations per GetRates request were 0.0 in ref_b1, aff_b3 and post_b6 (duration per operation unknown), so the cache never missed into the backing store; the extra work stayed in memcached.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "operations_per_request",
+          "baseline": "ref_b1",
+          "compared": "aff_b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Resource saturation ruled out as the driver: rate cgroup CPU was only 0.0215 -> 0.1251 -> 0.0197 cores and search 0.0335 -> 0.0924 -> 0.0280 cores across ref_b1/aff_b3/post_b6, and all cgroup_cpu_throttled_periods_total series (including rate and search) were 0 throughout, so requests were waiting rather than being starved of CPU.",
+        "query_ids": [
+          "query:17",
+          "query:18",
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "ref_b1",
+          "compared": "aff_b3",
+          "direction": "increased",
+          "relative_tolerance": 0.2
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Secondary only: profile's mongo_profile per operation went 21.813 ms (ref_b1) -> 36.632 ms (aff_b3) -> 21.345 ms (post_b6) with ops per request essentially flat (0.0833 -> 0.0894), i.e. ~0.9% of profile calls paying ~15 ms extra (\u22481.5 ms per affected request at most), far smaller than the +21.6 ms `/hotels` peak and confined to a cache-miss fraction.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref_b1",
+          "compared": "aff_b3",
+          "direction": "increased",
+          "relative_tolerance": 0.1
+        }
+      }
+    ]
+  },
+  "structured-20261115T190245Z-02d942fc810555787f23facf-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Why the internal wait started cannot be determined from the telemetry; it shows only that a ~16 ms fixed self-wait appeared inside reservation.CheckAvailability during two buckets and then disappeared. Bucket edges bound onset/clearance only to ~19:05\u201319:07 UTC, and no application log evidence was examined to confirm an injected delay.",
+        "query_ids": [
+          "query:14",
+          "query:15",
+          "query:18"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 2: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g1.b2', 'g1.b3', 'g1.b4', 'g1.b5', 'g1.b6'] Claim 3: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.ref_b2', 'p1.aff_b3', 'p1.aff_b4', 'p2.ref_b2', 'p2.aff_b3', 'p2.aff_b4', 'p3.ref_b2', 'p3.aff_b3', 'p3.aff_b4', 'p4.ref_b2', 'p4.aff_b3', 'p4.aff_b4', 'p5.ref_b2', 'p5.aff_b3', 'p5.aff_b4', 'p6.ref_b2', 'p6.aff_b3', 'p6.aff_b4', 'p7.ref_b2', 'p7.aff_b3', 'p7.aff_b4', 'p8.ref_b2', 'p8.aff_b3', 'p8.aff_b4'] Claim 4: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g1.b2', 'g1.b3', 'g1.b4', 'g1.b5', 'g1.b6'] Claim 5: Select two distinct, unambiguous window labels from the cited result. Available labels: ['ref_b1b2', 'aff_b3', 'aff_b4', 'post_b5b6'] Claim 6: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 7: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.ref_b2', 'p1.aff_b3', 'p1.aff_b4', 'p2.ref_b2', 'p2.aff_b3', 'p2.aff_b4', 'p3.ref_b2', 'p3.aff_b3', 'p3.aff_b4', 'p4.ref_b2', 'p4.aff_b3', 'p4.aff_b4', 'p5.ref_b2', 'p5.aff_b3', 'p5.aff_b4', 'p6.ref_b2', 'p6.aff_b3', 'p6.aff_b4', 'p7.ref_b2', 'p7.aff_b3', 'p7.aff_b4', 'p8.ref_b2', 'p8.aff_b3', 'p8.aff_b4']",
+        "query_ids": [
+          "query:9",
+          "query:15",
+          "query:14",
+          "query:16",
+          "query:17",
+          "query:23",
+          "query:24",
+          "query:26",
+          "query:19",
+          "query:22",
+          "query:20",
+          "query:21",
+          "query:11",
+          "query:13"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261117T112502Z-aea9e63cdc9fe3a7af519f06-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T132938Z-548a07b1c666b9f8eccffe5b-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "mongodb-profile",
+      "mechanism": "database_latency",
+      "conclusion": "Profile database reads slow down without cache-miss amplification.",
+      "evidence_to_check": [
+        "MongoDB dependency durations rise while reads per profile lookup remain comparable.",
+        "Profile cache hit/miss observations distinguish this case from cache churn."
+      ],
+      "limitations": [
+        "Application traces cannot distinguish database execution time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 2: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 3: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.ref_b1', 'all.ref_b1', 'g1.aff_b2', 'all.aff_b2', 'g1.aff_b3', 'all.aff_b3', 'g1.post_b5', 'all.post_b5'] Claim 4: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.ref_b1', 'p1.aff_b2', 'p1.aff_b3', 'p1.post_b5', 'p2.ref_b1', 'p2.aff_b2', 'p2.aff_b3', 'p2.post_b5', 'p3.ref_b1', 'p3.aff_b2', 'p3.aff_b3', 'p3.post_b5', 'p4.ref_b1', 'p4.aff_b2', 'p4.aff_b3', 'p4.post_b5', 'p5.ref_b1', 'p5.aff_b2', 'p5.aff_b3', 'p5.post_b5', 'p6.ref_b1', 'p6.aff_b2', 'p6.aff_b3', 'p6.post_b5'] Claim 5: Select two distinct, unambiguous window labels from the cited result. Available labels: ['ref_b1', 'aff_b2', 'aff_b3', 'post_b5'] Claim 6: Field 'mean' is not returned by this query. Copy one of comparison_fields={'value': {'units': 'milliseconds', 'quantity': 'mean duration_ms'}}; keep its native units and convert only the displayed prose. Claim 7: Select two distinct, unambiguous window labels from the cited result. Available labels: ['ref_b1', 'aff_b2', 'aff_b3', 'post_b5'] Claim 8: Select two distinct, unambiguous window labels from the cited result. Available labels: ['ref_b1', 'aff_b2', 'aff_b3', 'post_b5'] Claim 9: Select two distinct, unambiguous window labels from the cited result. Available labels: ['ref_b1', 'aff_b2', 'aff_b3', 'post_b5']",
+        "query_ids": [
+          "query:7",
+          "query:9",
+          "query:11",
+          "query:10",
+          "query:12",
+          "query:18",
+          "query:21",
+          "query:14",
+          "query:26",
+          "query:20",
+          "query:19",
+          "query:13"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T213953Z-bdf21ef716857651e5251f68-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "mongodb-profile",
+      "mechanism": "database_latency",
+      "conclusion": "Profile database reads slow down without cache-miss amplification.",
+      "evidence_to_check": [
+        "MongoDB dependency durations rise while reads per profile lookup remain comparable.",
+        "Profile cache hit/miss observations distinguish this case from cache churn."
+      ],
+      "limitations": [
+        "Application traces cannot distinguish database execution time from delay on its network path."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T140531Z-c360831fcac5e0002e13318c-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261117T111731Z-886aab0feaf8351fe9e46155-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 2: Field 'duration_per_operation_ms' is not returned by this query. Copy one of comparison_fields={'value': {'units': 'seconds', 'quantity': 'duration_mean rpc_server_call_duration_seconds'}}; keep its native units and convert only the displayed prose. Claim 3: Select two distinct, unambiguous window labels from the cited result. Available labels: ['b1_ref', 'b2', 'b3', 'b4', 'b5', 'b6'] Claim 4: Select two distinct, unambiguous window labels from the cited result. Available labels: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] Claim 5: Field 'duration_per_operation_ms' is not returned by this query. Copy one of comparison_fields={'value': {'units': 'seconds', 'quantity': 'duration_mean rpc_server_call_duration_seconds'}}; keep its native units and convert only the displayed prose.",
+        "query_ids": [
+          "query:6",
+          "query:7",
+          "query:14",
+          "query:17",
+          "query:13",
+          "query:9",
+          "query:16",
+          "query:24",
+          "query:23",
+          "query:10",
+          "query:11"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T215343Z-11dbabc9fca92237f5e20fa6-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down while cache hits and reads per rate request stay unchanged.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises; operations per GetRates call stay comparable.",
+        "Search-to-rate calls slow down; geo and profile paths do not."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T203301Z-0f912693b65cfdce76a67d2c-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261114T220754Z-7c6dbaa962487bf654a7d6b5-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down. Simultaneous review CPU throttling is off the affected request path.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises with hotel request latency.",
+        "Review is throttled but is not called by the affected routes."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T135820Z-873fe33b429445ce46a4b47c-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Telemetry cannot show why the blocking wait started (application-level injected delay/lock vs. container scheduling contention); no node-level CPU-steal or thread-level wait metric is available, and the wait is not attributed to any instrumented span.",
+        "query_ids": [
+          "query:9",
+          "query:15"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T235652Z-2e1470dd16d011fe331721a2-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "frontend",
+      "mechanism": "cpu_throttling",
+      "conclusion": "Frontend CPU throttling delays requests while dependency services remain available.",
+      "evidence_to_check": [
+        "Frontend CPU limit/throttling changes align with request latency.",
+        "Compare caller-side waiting with downstream service behavior."
+      ],
+      "limitations": [
+        "CPU throttling does not establish why an operator chose a quota."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Slow examples show caller-side waiting rather than slow callees: in trace 0601169b\u2026(query:16) the frontend HTTP GET /hotels span took 401ms, its frontend-side search.Search/Nearby client span 307.6ms, but the search server span 206.6ms whose children (geo 1.86ms, rate 4.7ms) were fast; the frontend reservation client span was 92.4ms against a 0.745ms reservation server span. In trace fc1ca9c7\u2026(query:17) the frontend /restaurants span took 299ms with a ~200ms gap before user.User/CheckUser and a 96.95ms attractions client span against a 3.86ms attractions server span. The gaps are ~100ms multiples, consistent with 100ms CFS quota periods rather than network round trips. These are illustrative spans, not population statistics.",
+        "query_ids": [
+          "query:16",
+          "query:17"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "A partial scrape of cgroup_cpu_throttled_periods_total showed frontend's counter flat at 1977 through 23:58:23, then rising to 2060 by 00:00:23 and flat thereafter, while geo stayed constant at 396 and attractions/profile/rate/recommendation stayed at 0. Because that query returned partial series coverage I treat this as supporting, not conclusive, timing evidence for frontend CPU throttling.",
+        "query_ids": [
+          "query:19"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Use exact UTC timestamps from the cited numerical series. Claim 2: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 3: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 4: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 5: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'all.b1', 'g1.b2', 'all.b2', 'g1.b3', 'all.b3', 'g1.b4', 'all.b4', 'g1.b5', 'all.b5', 'g1.b6', 'all.b6'] Claim 6: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'all.b1', 'g1.b2', 'all.b2', 'g1.b3', 'all.b3', 'g1.b4', 'all.b4', 'g1.b5', 'all.b5', 'g1.b6', 'all.b6'] Claim 7: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.b1', 'p1.b2', 'p1.b3', 'p1.b4', 'p2.b1', 'p2.b2', 'p2.b3', 'p2.b4', 'p3.b1', 'p3.b2', 'p3.b3', 'p3.b4', 'p4.b1', 'p4.b2', 'p4.b3', 'p4.b4', 'p5.b1', 'p5.b2', 'p5.b3', 'p5.b4', 'p6.b1', 'p6.b2', 'p6.b3', 'p6.b4']",
+        "query_ids": [
+          "query:20",
+          "query:5",
+          "query:7",
+          "query:13",
+          "query:10",
+          "query:11",
+          "query:12",
+          "query:6"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T201822Z-9f18ffa598b7f4806735d109-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 2: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 3: Use numerical aggregate windows or one unambiguous numerical time series for this comparison. Claim 4: Use numerical aggregate windows or one unambiguous numerical time series for this comparison. Claim 5: Select two distinct, unambiguous window labels from the cited result. Available labels: ['w1', 'w2', 'w3'] Claim 6: Use numerical aggregate windows or one unambiguous numerical time series for this comparison. Claim 7: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.b1', 'p1.b2', 'p1.b3', 'p1.b4', 'p2.b1', 'p2.b2', 'p2.b3', 'p2.b4', 'p3.b1', 'p3.b2', 'p3.b3', 'p3.b4', 'p4.b1', 'p4.b2', 'p4.b3', 'p4.b4', 'p5.b1', 'p5.b2', 'p5.b3', 'p5.b4', 'p6.b1', 'p6.b2', 'p6.b3', 'p6.b4'] Claim 8: Use numerical aggregate windows or one unambiguous numerical time series for this comparison.",
+        "query_ids": [
+          "query:10",
+          "query:15",
+          "query:11",
+          "query:18",
+          "query:26",
+          "query:28",
+          "query:20",
+          "query:21",
+          "query:29",
+          "query:12",
+          "query:31",
+          "query:30"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T232430Z-5935294d216fc28130e72b9e-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down. Simultaneous review CPU throttling is off the affected request path.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises with hotel request latency.",
+        "Review is throttled but is not called by the affected routes."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Composition is excluded: /hotels traffic share stayed ~50% of the observed frontend routes with ~1804 requests per window, and /restaurants latency stayed flat (1.01\u20131.37 ms mean) throughout.",
+        "query_ids": [
+          "query:5"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "frontend/http.request.completed/duration_ms",
+            "quantity": "fraction",
+            "units": "fraction",
+            "population": [
+              {
+                "field": "http_route",
+                "value": "/hotels"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:51.246000+00:00",
+                "end_utc": "2026-11-14T23:25:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:27:51.680000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:5",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The added time sits in the rate\u2192memcached call: the rate client span memcached_get_multi_rate went 0.884 ms -> 41.434 ms -> 0.367 ms per operation (p1.ref/aff/post), while its caller's own self time stayed ~0.2\u20130.3 ms, i.e. the wait is in its dependency, not in search or frontend code.",
+        "query_ids": [
+          "query:9"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "trace_paths/frontend/HTTP GET /hotels",
+            "quantity": "duration_per_operation",
+            "units": "milliseconds",
+            "population": [
+              {
+                "field": "span_service",
+                "value": "rate"
+              },
+              {
+                "field": "span_operation",
+                "value": "memcached_get_multi_rate"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:52.000000+00:00",
+                "end_utc": "2026-11-14T23:26:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:28:51.825000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:9",
+          "field": "mean_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.aff",
+          "direction": "increased",
+          "relative_tolerance": 1.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Population-level dependency measurement confirms the same thing without trace sampling: duration per memcached_get_multi_rate operation 0.474 ms -> 41.631 ms -> 0.401 ms, with operations per request fixed at 1.0 (work_ratio_to_first 1.0).",
+        "query_ids": [
+          "query:10"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "dependency_operation_duration_seconds",
+            "quantity": "duration_per_operation",
+            "units": "milliseconds",
+            "population": [
+              {
+                "field": "dependency_name",
+                "value": "memcached-rate"
+              },
+              {
+                "field": "dependency_operation",
+                "value": "memcached_get_multi_rate"
+              },
+              {
+                "field": "parent_rpc_method",
+                "value": "GetRates"
+              },
+              {
+                "field": "parent_rpc_service",
+                "value": "rate.Rate"
+              },
+              {
+                "field": "service_name",
+                "value": "rate"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:52.000000+00:00",
+                "end_utc": "2026-11-14T23:26:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:28:51.825000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:10",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "aff",
+          "direction": "increased",
+          "relative_tolerance": 1.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Magnitude accounting: ~41.2 ms added per memcached operation \u00d7 1.0 operation per GetRates \u2248 41 ms, matching the ~40.8 ms rise in /hotels mean latency; rate's own server span for GetRates moved in lockstep (0.61 ms -> 41.75 ms -> 0.53 ms). This is the dominant term.",
+        "query_ids": [
+          "query:24",
+          "query:10"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "rpc_server_call_duration_seconds",
+            "quantity": "duration_per_request",
+            "units": "seconds",
+            "population": [
+              {
+                "field": "service_name",
+                "value": "rate"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:52.000000+00:00",
+                "end_utc": "2026-11-14T23:26:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:28:51.825000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:24",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "aff",
+          "direction": "increased",
+          "relative_tolerance": 1.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The cache did not miss or fall back to storage: mongo_rate operations per GetRates request were 0.0 in reference, affected and post windows, so the wait is in the memcached lookup itself, not in refill/backing-store work.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "dependency_operation_duration_seconds",
+            "quantity": "operations_per_request",
+            "units": "operations/request",
+            "population": [
+              {
+                "field": "dependency_name",
+                "value": "mongodb-rate"
+              },
+              {
+                "field": "dependency_operation",
+                "value": "mongo_rate"
+              },
+              {
+                "field": "parent_rpc_method",
+                "value": "GetRates"
+              },
+              {
+                "field": "parent_rpc_service",
+                "value": "rate.Rate"
+              },
+              {
+                "field": "service_name",
+                "value": "rate"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:52.000000+00:00",
+                "end_utc": "2026-11-14T23:26:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:28:51.825000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:11",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "aff",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The rate process was not saturated: container CPU usage was 2.159 s -> 2.025 s -> 2.220 s per equal-length window (ratio 0.938 during the regression), and CPU throttled seconds and throttled periods were 0 in all three windows. Added self/wait time therefore is not CPU contention inside rate.",
+        "query_ids": [
+          "query:16",
+          "query:15",
+          "query:17"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "cgroup_cpu_usage_seconds_total",
+            "quantity": "count",
+            "units": "seconds",
+            "population": [
+              {
+                "field": "service_name",
+                "value": "rate"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:52.000000+00:00",
+                "end_utc": "2026-11-14T23:26:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:28:51.825000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:16",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "aff",
+          "direction": "unchanged",
+          "relative_tolerance": 0.15
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "No runtime stall inside rate: Go GC pause average 1.275 ms -> 1.268 ms -> 1.284 ms and goroutines 21.7 -> 23.0/24.0 -> 21.8, i.e. ordinary variation while the memcached wait grew 88x.",
+        "query_ids": [
+          "query:22",
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "go_gc_duration_seconds",
+            "quantity": "gauge_mean",
+            "units": "seconds",
+            "population": [
+              {
+                "field": "service_name",
+                "value": "rate"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:51.246000+00:00",
+                "end_utc": "2026-11-14T23:25:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.534000+00:00",
+                "end_utc": "2026-11-14T23:27:51.678000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:22",
+          "field": "value",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.15
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Other memcached dependencies were unaffected over the same windows: profile memcached_get_profile 0.114 ms -> 0.103 ms -> 0.114 ms, reservation inventory get_multi 0.129 ms -> 0.118 ms -> 0.130 ms. This rules out a broad memcached or network fault and narrows the wait to the rate\u2192memcached-rate path.",
+        "query_ids": [
+          "query:19",
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "dependency_operation_duration_seconds",
+            "quantity": "duration_per_operation",
+            "units": "milliseconds",
+            "population": [
+              {
+                "field": "dependency_name",
+                "value": "memcached-profile"
+              },
+              {
+                "field": "dependency_operation",
+                "value": "memcached_get_profile"
+              },
+              {
+                "field": "parent_rpc_service",
+                "value": "profile.Profile"
+              },
+              {
+                "field": "parent_rpc_method",
+                "value": "GetProfiles"
+              },
+              {
+                "field": "service_name",
+                "value": "profile"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:52.000000+00:00",
+                "end_utc": "2026-11-14T23:26:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:28:51.825000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:19",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "aff",
+          "direction": "unchanged",
+          "relative_tolerance": 0.15
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Network volume into rate did not change materially (9.63 MB -> 9.89 MB -> 9.71 MB per window, ratio 1.026), so the added ~41 ms is not explained by a burst of traffic or payload.",
+        "query_ids": [
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "process_network_receive_bytes_total",
+            "quantity": "count",
+            "units": "bytes",
+            "population": [
+              {
+                "field": "service_name",
+                "value": "rate"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-14T23:24:52.000000+00:00",
+                "end_utc": "2026-11-14T23:26:51.390000+00:00"
+              },
+              {
+                "start_utc": "2026-11-14T23:26:51.535000+00:00",
+                "end_utc": "2026-11-14T23:28:51.825000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "aff",
+          "direction": "unchanged",
+          "relative_tolerance": 0.15
+        }
+      },
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Measurement population mismatch: actual filters/scope are [{'field': 'http_response_status_code', 'value': '200'}, {'field': 'http_route', 'value': '/hotels'}]. Claim 2: Measurement population mismatch: actual filters/scope are [{'field': 'http_response_status_code', 'value': '200'}, {'field': 'http_route', 'value': '/hotels'}]. Claim 4: Measurement population mismatch: actual filters/scope are [{'field': 'http_response_status_code', 'value': '200'}, {'field': 'http_route', 'value': '/hotels'}]. Claim 5: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.ref', 'p1.aff', 'p1.post', 'p2.ref', 'p2.aff', 'p2.post', 'p3.ref', 'p3.aff', 'p3.post', 'p4.ref', 'p4.aff', 'p4.post', 'p5.ref', 'p5.aff', 'p5.post', 'p6.ref', 'p6.aff', 'p6.post', 'p7.ref', 'p7.aff', 'p7.post', 'p8.ref', 'p8.aff', 'p8.post']",
+        "query_ids": [
+          "query:21",
+          "query:5",
+          "query:9"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "telemetry lacks reservation internal profiling",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "limitation",
+        "text": "why the internal wait started cannot be shown by available telemetry",
+        "query_ids": [
+          "query:19"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T131509Z-6ad0c2754405d360f94eab58-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 2: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 3: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g2.b1', 'all.b1', 'g1.b2', 'g2.b2', 'all.b2', 'g1.b3', 'g2.b3', 'all.b3', 'g1.b4', 'g2.b4', 'all.b4', 'g1.b5', 'g2.b5', 'all.b5', 'g1.b6', 'g2.b6', 'all.b6'] Claim 4: Select two distinct, unambiguous window labels from the cited result. Available labels: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] Claim 5: Field 'mean' is not returned by this query. Copy one of comparison_fields={'value': {'units': 'seconds', 'quantity': 'duration_mean rpc_server_call_duration_seconds'}}; keep its native units and convert only the displayed prose. Claim 6: The numerical claim needs a successful, complete result. Claim 7: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.b1', 'p1.b2', 'p1.b3', 'p1.b4', 'p2.b1', 'p2.b2', 'p2.b3', 'p2.b4', 'p3.b1', 'p3.b2', 'p3.b3', 'p3.b4', 'p4.b1', 'p4.b2', 'p4.b3', 'p4.b4', 'p5.b1', 'p5.b2', 'p5.b3', 'p5.b4', 'p6.b1', 'p6.b2', 'p6.b3', 'p6.b4'] Claim 8: Field 'mean' is not returned by this query. Copy one of comparison_fields={'value': {'units': 'seconds', 'quantity': 'duration_mean http_server_request_duration_seconds'}}; keep its native units and convert only the displayed prose.",
+        "query_ids": [
+          "query:6",
+          "query:7",
+          "query:8",
+          "query:11",
+          "query:13",
+          "query:14",
+          "query:15",
+          "query:19",
+          "query:18",
+          "query:20",
+          "query:22"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261117T105536Z-3845259019df6d63a5b11c10-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Frontend aggregate latency over the six 1-minute buckets moved only within ordinary variation, and slower tails are composition, not degradation: /hotels mean 4.70\u21925.05 ms (b1\u2192b6, spread 4.56\u20135.05 across all six buckets) with p95 24.14\u219224.49 ms; /restaurants mean 1.31\u21921.50 ms with p95 2.32\u21923.22 ms; traffic shares stayed 0.500/0.500 in every bucket, so the ~3 ms aggregate is just the weighted mix of a ~4.6\u20135.0 ms route and a ~1.25\u20131.50 ms route. No bucket had any request above a 500 ms threshold (slow_count 0 in all 18 bucket rows).",
+        "query_ids": [
+          "query:6"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "frontend/http.request.completed/duration_ms",
+            "quantity": "field_mean",
+            "units": "milliseconds",
+            "population": [
+              {
+                "field": "http_route",
+                "value": "/hotels"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-15T20:40:36.822000+00:00",
+                "end_utc": "2026-11-15T20:41:36.823000+00:00"
+              },
+              {
+                "start_utc": "2026-11-15T20:45:36.831000+00:00",
+                "end_utc": "2026-11-15T20:46:36.833000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:6",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "increased",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Server-side work per RPC is flat-to-slightly-faster for every downstream service across the six buckets, so no callee became slower: profile.Profile/GetProfiles 2.040\u21922.074 ms, search.Search/Nearby 1.345\u21921.445 ms, attractions.Attractions/NearbyRest 0.599\u21920.590 ms, rate.Rate/GetRates 0.560\u21920.600 ms, reservation.Reservation/CheckAvailability 0.370\u21920.353 ms, geo.Geo/Nearby 0.0736\u21920.0709 ms, user.User/CheckUser 0.0661\u21920.0726 ms (duration_mean, native seconds\u2192converted to ms for prose; all changes <0.11 ms and within the per-service bucket spread). The only non-OK server status observed anywhere, CANCELLED on reservation.Reservation/CheckAvailability, had increase 0 in every bucket.",
+        "query_ids": [
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "rpc_server_call_duration_seconds",
+            "quantity": "duration_per_request",
+            "units": "seconds",
+            "population": [
+              {
+                "field": "rpc_method",
+                "value": "profile.Profile/GetProfiles"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-15T20:40:36.822000+00:00",
+                "end_utc": "2026-11-15T20:41:36.823000+00:00"
+              },
+              {
+                "start_utc": "2026-11-15T20:45:36.827000+00:00",
+                "end_utc": "2026-11-15T20:46:36.828000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "g3.b1",
+          "compared": "g3.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Caller-side elapsed time for the same calls did not grow away from callee work, so the added-latency candidates (network wait, caller saturation/local waiting) are ruled out by measurement: frontend rpc_client call duration for profile.Profile/GetProfiles 2.326\u21922.340 ms versus the profile server's own 2.040\u21922.074 ms, and search.Search/Nearby 1.663\u21921.669 ms versus search server 1.345\u21921.445 ms \u2014 a 0.2\u20130.3 ms client/server gap that is constant, not widening, across buckets.",
+        "query_ids": [
+          "query:24",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "rpc_client_call_duration_seconds",
+            "quantity": "duration_per_observation",
+            "units": "seconds",
+            "population": [
+              {
+                "field": "service_name",
+                "value": "frontend"
+              },
+              {
+                "field": "rpc_method",
+                "value": "profile.Profile/GetProfiles"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-15T20:40:36.822000+00:00",
+                "end_utc": "2026-11-15T20:41:36.823000+00:00"
+              },
+              {
+                "start_utc": "2026-11-15T20:45:36.827000+00:00",
+                "end_utc": "2026-11-15T20:46:36.828000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:24",
+          "field": "value",
+          "baseline": "g2.b1",
+          "compared": "g2.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Request-path structure did not change: in frontend traces sampled evenly from four consecutive 90-second buckets, calls per trace stayed at 0.5 for every top (service, operation) group and self time stayed low (e.g. frontend profile.Profile/GetProfiles self 0.637\u21920.220 ms with total mean 3.002\u21922.283 ms; search rate.Rate/GetRates mean 1.507\u21920.796 ms; geo.Geo/Nearby self 0.211\u21920.088 ms), i.e. no extra calls-per-request and no component accumulating time inside itself. All sampled buckets improved rather than degraded.",
+        "query_ids": [
+          "query:8"
+        ],
+        "comparison": {
+          "measurement": {
+            "entity": "trace_paths/frontend",
+            "quantity": "self_duration_per_operation",
+            "units": "milliseconds",
+            "population": [
+              {
+                "field": "span_service",
+                "value": "frontend"
+              },
+              {
+                "field": "span_operation",
+                "value": "profile.Profile/GetProfiles"
+              }
+            ],
+            "windows": [
+              {
+                "start_utc": "2026-11-15T20:40:36.822000+00:00",
+                "end_utc": "2026-11-15T20:42:06.824000+00:00"
+              },
+              {
+                "start_utc": "2026-11-15T20:45:06.831000+00:00",
+                "end_utc": "2026-11-15T20:46:36.833000+00:00"
+              }
+            ]
+          },
+          "query_id": "query:8",
+          "field": "self_ms",
+          "baseline": "p2.b1",
+          "compared": "p2.b4",
+          "direction": "decreased",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 2: Comparison windows are outside the declared measurement intervals. Claim 3: Measurement units mismatch: declared 'requests', actual 'native metric units'. Request duration is not operation duration; use the actual source quantity. Claim 7: Measurement units mismatch: declared 'hotels', actual 'units of returned_hotel_count'. Request duration is not operation duration; use the actual source quantity. Claim 8: Use numerical aggregate windows or one unambiguous numerical time series for this comparison.",
+        "query_ids": [
+          "query:7",
+          "query:22",
+          "query:23",
+          "query:20",
+          "query:12",
+          "query:16",
+          "query:4",
+          "query:10",
+          "query:13"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T134349Z-07691f7d44adcedde45b35ea-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "workload_composition",
+      "conclusion": "Traffic shifts between endpoints without a route-level performance regression.",
+      "evidence_to_check": [
+        "Compare route proportions and route-conditioned latency, not just the aggregate mean."
+      ],
+      "limitations": [
+        "Healthy exercised routes do not establish health of all endpoints."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Select two distinct, unambiguous window labels from the cited result. Available labels: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] Claim 2: Select two distinct, unambiguous window labels from the cited result. Available labels: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] Claim 3: Select two distinct, unambiguous window labels from the cited result. Available labels: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] Claim 4: Select two distinct, unambiguous window labels from the cited result. Available labels: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] Claim 5: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'all.b1', 'g1.b2', 'all.b2', 'g1.b3', 'all.b3', 'g1.b4', 'all.b4', 'g1.b5', 'all.b5', 'g1.b6', 'all.b6'] Claim 6: Select two distinct, unambiguous window labels from the cited result. Available labels: ['g1.b1', 'g1.b2', 'g1.b3', 'g1.b4', 'g1.b5', 'g1.b6', 'g2.b1', 'g2.b2', 'g2.b3', 'g2.b4', 'g2.b5', 'g2.b6', 'g3.b1', 'g3.b2', 'g3.b3', 'g3.b4', 'g3.b5', 'g3.b6', 'g4.b1', 'g4.b2', 'g4.b3', 'g4.b4', 'g4.b5', 'g4.b6'] Claim 7: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.b1', 'p1.b2', 'p1.b3', 'p1.b4', 'p2.b1', 'p2.b2', 'p2.b3', 'p2.b4', 'p3.b1', 'p3.b2', 'p3.b3', 'p3.b4', 'p4.b1', 'p4.b2', 'p4.b3', 'p4.b4', 'p5.b1', 'p5.b2', 'p5.b3', 'p5.b4', 'p6.b1', 'p6.b2', 'p6.b3', 'p6.b4'] Claim 8: Select two distinct, unambiguous window labels from the cited result. Available labels: ['p1.b1', 'p1.b2', 'p1.b3', 'p1.b4', 'p2.b1', 'p2.b2', 'p2.b3', 'p2.b4', 'p3.b1', 'p3.b2', 'p3.b3', 'p3.b4', 'p4.b1', 'p4.b2', 'p4.b3', 'p4.b4', 'p5.b1', 'p5.b2', 'p5.b3', 'p5.b4', 'p6.b1', 'p6.b2', 'p6.b3', 'p6.b4']",
+        "query_ids": [
+          "query:19",
+          "query:20",
+          "query:5",
+          "query:10",
+          "query:7",
+          "query:18",
+          "query:15",
+          "query:13"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T213247Z-e41cb1da93f09455426e8619-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": []
+  },
+  "structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "limitation",
+        "text": "Some numerical claims could not be verified: Claim 1: Measurement entity mismatch: declared 'frontend/http.request.completed/duration_ms/http_route=/hotels', actual 'frontend/http.request.completed/duration_ms'. Request duration is not operation duration; use the actual source quantity. Claim 2: Measurement entity mismatch: declared 'frontend/http.request.completed/duration_ms/http_route=/hotels', actual 'frontend/http.request.completed/duration_ms'. Request duration is not operation duration; use the actual source quantity. Claim 3: Measurement population mismatch: actual filters/scope are [{'field': 'http_route', 'value': '/hotels'}]. Claim 4: Measurement entity mismatch: declared 'frontend/http.request.completed/duration_ms/http_route=/hotels', actual 'frontend/http.request.completed/duration_ms'. Request duration is not operation duration; use the actual source quantity. Claim 5: Measurement entity mismatch: declared 'trace_paths/frontend/HTTP GET /hotels/reservation/reservation.Reservation/CheckAvailability', actual 'trace_paths/frontend/HTTP GET /hotels'. Request duration is not operation duration; use the actual source quantity. Claim 6: Measurement entity mismatch: declared 'trace_paths/frontend/HTTP GET /hotels/frontend/reservation.Reservation/CheckAvailability', actual 'trace_paths/frontend/HTTP GET /hotels'. Request duration is not operation duration; use the actual source quantity. Claim 7: Measurement entity mismatch: declared 'trace_paths/frontend/HTTP GET /hotels/dependency spans', actual 'trace_paths/frontend/HTTP GET /hotels'. Request duration is not operation duration; use the actual source quantity. Claim 8: Measurement entity mismatch: declared 'trace_paths/frontend/HTTP GET /hotels/profile/mongo_profile', actual 'trace_paths/frontend/HTTP GET /hotels'. Request duration is not operation duration; use the actual source quantity. Claim 9: Measurement entity mismatch: declared 'dependency_operation_duration_seconds/memcached-reserve/inventory_get_multi', actual 'dependency_operation_duration_seconds'. Request duration is not operation duration; use the actual source quantity. Claim 10: Use exact UTC timestamps from the cited numerical series. Claim 11: Use exact UTC timestamps from the cited numerical series.",
+        "query_ids": [
+          "query:6",
+          "query:4",
+          "query:10",
+          "query:13",
+          "query:14",
+          "query:21",
+          "query:20",
+          "query:22"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T193231Z-5927259fdbbda965f37f35fd-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": []
+  }
+}

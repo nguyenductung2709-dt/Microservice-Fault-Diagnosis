@@ -8,7 +8,7 @@ and traces on its own and reports the root cause, backed by cited evidence.
 
 **Topic: LLM agents for root cause analysis (RCA) in microservice applications.**
 
-In a microservice application, a single user request can pass through multiple services, caches, and databases. Therefore, when it slows down, the cause can be almost anywhere. Monitoring can handle outright failures, such as a crashed service or an error spike, well. However, subtle performance faults are more difficult to diagnose and can be missed by monitoring alerts. For example, when the latency for an user request rises, but no alert says *why*, an engineer has to dig through dashboards, logs, and traces to find out the root causes which is very time-consuming and inefficient. Therefore, we want to investigate and build LLM agents that can query monitoring metrics, reason, and automate the investigation.
+In a microservice application, a single user request can pass through multiple services, caches, and databases. Therefore, when it slows down, the cause can be almost anywhere. Monitoring can handle outright failures, such as a crashed service or an error spike, well. However, subtle performance faults are more difficult to diagnose and can be missed by monitoring alerts. For example, when the latency for a user request rises, but no alert says *why*, an engineer has to dig through dashboards, logs, and traces to find the root cause, which is very time-consuming and inefficient. Therefore, we want to investigate and build LLM agents that can query monitoring metrics, reason, and automate the investigation.
 
 **Research questions**
 
@@ -29,7 +29,7 @@ flowchart LR
     app --> mon --> exp --> agent --> eval
 ```
 
-We run a microservice application with the standard monitoring stack including metrics, logs, and traces. We then inject subtle faults while traffic is running and record each incident together with its true cause. The agent investigates every incident ưithout seeing that answer. We develop the agent on one set of incidents, freeze it, and score it on separately recorded ones, against standard monitoring methods and with different LLMs.
+We run a microservice application with the standard monitoring stack including metrics, logs, and traces. We then inject subtle faults while traffic is running and record each incident together with its true cause. The agent investigates every incident without seeing that answer. We develop the agent on one set of incidents, freeze it, and score it on separately recorded ones, against standard monitoring methods and with different LLMs.
 
 ## 3. Implementation
 
@@ -227,7 +227,8 @@ less before answering (about 300 vs. 6,000 reasoning tokens per run). The small 
 investigation: DeepSeek often returned invalid JSON, GLM's reports failed the evidence check
 and were marked "unresolved", and Qwen cited queries that never ran.
 
-`agent/dashboard.py` builds an interactive page with every run.
+The scored outputs behind these tables are in [`results/`](results/), and
+[`results/dashboard.html`](results/dashboard.html) shows every run (built by `agent/dashboard.py`).
 
 ## 5. Lessons learnt
 
@@ -275,7 +276,10 @@ Live demo (pick a recorded incident, watch the agent investigate, then reveal th
 .venv/bin/python -m streamlit run demo/app.py
 ```
 
-Jaeger and Loki keep 7 days of data; `demo/prepare_cases.sh` records fresh demo incidents.
+The agent queries Prometheus, Loki and Jaeger live, and Jaeger and Loki keep only 7 days of data.
+So the agent cannot be re-run on the incidents behind the results above: record new incidents to
+reproduce the evaluation, or check the scored outputs in [`results/`](results/).
+`demo/prepare_cases.sh` records fresh demo incidents.
 
 Web UIs: app http://localhost:5001 · Grafana http://localhost:3000 · Jaeger
 http://localhost:16686 · Prometheus http://localhost:9090
@@ -295,6 +299,7 @@ Tests:
 | [`experiments/`](experiments/) | Recording incidents: traffic, reversible faults, validation |
 | [`agent/`](agent/) | The agent, its tools, evaluation and LLM judge |
 | [`demo/`](demo/) | Streamlit app for live demos |
+| [`results/`](results/) | Scored evaluation outputs behind the results tables |
 | `tests/` | Python tests |
 
 Application code is based on DeathStarBench; see [LICENSE](hotel-reservation/LICENSE).

@@ -1,0 +1,5562 @@
+{
+  "structured-20261114T221506Z-f361442700715141c2420fe4-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, mean latency was 4.24 ms in the first minute and 4.76 ms in the last; this modest change is not a sustained regression.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.13
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels p95 remained approximately 23.4 ms from the first to the last minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /restaurants p95 rose from 1.73 ms in the first minute to 2.67 ms in the last, but also reached 2.42 ms in an earlier bucket; this does not establish a sustained regression.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g2.b1",
+          "compared": "g2.b6",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Each route accounted for approximately half of completed requests throughout, so a shift in route mix does not explain the modest aggregate movement.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend request-counter populations showed only HTTP 200 responses for both routes; completed-request logs likewise showed only success outcomes in the measured minute buckets.",
+        "query_ids": [
+          "query:9",
+          "query:13"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T211115Z-d1583c3b24dfb2f3b208bebd-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down while cache hits and reads per rate request stay unchanged.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises; operations per GetRates call stay comparable.",
+        "Search-to-rate calls slow down; geo and profile paths do not."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 5.22 ms in the reference bucket to 46.75 ms in the affected bucket.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 25.35 ms to 66.24 ms, showing that the regression was not limited to isolated slow traces.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency returned to 5.31 ms in the next bucket.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b4",
+          "compared": "g1.b5",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels remained approximately half of logged frontend traffic, so traffic composition does not explain the aggregate increase; the change occurred within the route.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean memcached-rate multi-get duration increased from 0.51 ms to 41.96 ms per operation.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The rate service performed one multi-get per GetRates request in both windows. Sampled request paths place the added time in that operation along the search path.",
+        "query_ids": [
+          "query:15",
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate cache misses remained zero on average, and no MongoDB rate operations were observed per request in either comparison window. A cache-miss fallback is therefore not the observed driver.",
+        "query_ids": [
+          "query:20",
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate CPU usage increased modestly from 0.021 to 0.023 CPU-seconds per second, while throttled-period rate remained zero. This does not support CPU throttling as the dominant delay.",
+        "query_ids": [
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 1,801 logged /hotels completions in each of the reference and affected buckets were successful. Status-grouped logs also showed only HTTP 200 successes at the sampled evaluation times.",
+        "query_ids": [
+          "query:7",
+          "query:21",
+          "query:13"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T201109Z-06552b53994b570495469046-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Between 20:13:30 and 20:14:30 UTC, /hotels mean latency rose from 4.65 ms in the first reference minute to 7.96 ms; it remained elevated in the next minute at 6.08 ms and returned to 4.69 ms in the final minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose more modestly, from 24.06 ms to 25.76 ms in the peak minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The route mix was effectively unchanged: /hotels represented about half of logged frontend requests in both periods. The aggregate latency increase therefore cannot be explained by a shift toward this route.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The observed /hotels HTTP 500 counter showed zero increases in both the reference and peak minute.",
+        "query_ids": [
+          "query:8"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:8",
+          "field": "value",
+          "baseline": "g2.b1",
+          "compared": "g2.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Search-to-rate call volume increased from about 30 to 150 calls per second.",
+        "query_ids": [
+          "query:30"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:30",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Incoming search RPC volume remained about 30 per second over the same periods. Together with the outgoing counts, this implies approximately one versus five rate calls per search; sampled request paths independently show the same change.",
+        "query_ids": [
+          "query:31",
+          "query:30",
+          "query:13"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:31",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean search execution time rose from 1.25 ms to 3.97 ms, and its p95 also rose, supporting a population-level delay on this path rather than only isolated slow traces.",
+        "query_ids": [
+          "query:27"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:27",
+          "field": "mean",
+          "baseline": "b1",
+          "compared": "b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Each rate call became slightly faster on average, from 0.84 ms to 0.72 ms, rather than becoming individually slower.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Using the population call counts and mean durations, rate calls account for approximately 5 \u00d7 0.72 \u2212 1 \u00d7 0.84 = 2.76 ms of added work per search, most of the roughly 3.32 ms increase in /hotels mean latency. Sampled paths place this extra time in repeated downstream calls, not predominantly search self time.",
+        "query_ids": [
+          "query:30",
+          "query:31",
+          "query:16",
+          "query:7",
+          "query:13"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:30",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The mean number of nearby hotels remained five per search, and rate received five requested hotels per call in both periods. More nearby hotels or smaller batches do not explain the repeated calls.",
+        "query_ids": [
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate cache misses averaged zero in both periods; rate's MongoDB operations per incoming rate request also remained zero. A cache-miss fallback is not supported as the driver.",
+        "query_ids": [
+          "query:21",
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB work remained approximately 0.085 operations per profile request; its mean operation time rose from 21.55 to 22.78 ms. This contributes only about 0.1 ms per request on average and is secondary to repeated rate calls.",
+        "query_ids": [
+          "query:28"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:28",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "All 21,675 recorded completed requests returned HTTP 200 with a success outcome. The status distribution covers both /hotels and /restaurants.",
+        "query_ids": [
+          "query:11",
+          "query:13",
+          "query:14"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 was 23.42 ms in the first minute and 23.30 ms in the last; its mean varied between 4.12 and 5.16 ms across the six buckets.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/restaurants mean latency was 1.28 ms in the first minute and 1.27 ms in the last; its six-bucket range was 1.02\u20131.48 ms, with no sustained rise.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g2.b1",
+          "compared": "g2.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.02
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share stayed approximately 50% of measured requests, so the modest aggregate fluctuations were not driven by a material route-mix shift.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      }
+    ]
+  },
+  "structured-20261114T235009Z-c0193bd72e981bb6855007ae-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "frontend",
+      "mechanism": "cpu_throttling",
+      "conclusion": "Frontend CPU throttling delays requests while dependency services remain available.",
+      "evidence_to_check": [
+        "Frontend CPU limit/throttling changes align with request latency.",
+        "Compare caller-side waiting with downstream service behavior."
+      ],
+      "limitations": [
+        "CPU throttling does not establish why an operator chose a quota."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, p99 rose from 31.2 ms in the preceding minute to 98.2 ms in the first affected minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p99",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "For /restaurants, p99 rose from 4.2 ms to 22.6 ms over the same minutes, and remained about 22.8 ms in the following minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p99",
+          "baseline": "g2.b2",
+          "compared": "g2.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "In the first affected minute, 16 of 600 hotel requests exceeded 50 ms, versus none in the preceding minute. The 50 ms threshold is a diagnostic choice, not an SLO.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "slow_fraction",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "In the first affected minute, 4 of 600 restaurant requests exceeded 50 ms, versus none in the preceding minute.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "slow_fraction",
+          "baseline": "g2.b2",
+          "compared": "g2.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The route mix stayed at 50% hotels in the first affected minute, so the aggregate latency movement was not explained by a shift between these routes.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All recorded completed requests on both routes were marked successful in both the reference and affected two-minute intervals; there is no observed error regression in those completion logs.",
+        "query_ids": [
+          "query:15",
+          "query:16",
+          "query:24",
+          "query:25"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend CPU throttled time rose from zero to 0.083 seconds per second in the first affected minute and remained present in the next minute.",
+        "query_ids": [
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend CPU usage was approximately stable: 0.0377 versus 0.0392 CPU-seconds per second.",
+        "query_ids": [
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled restaurant traces show frontend time outside the user-service child span rising from 0.417 to 1.043 ms per call, while the user service's own mean remained short.",
+        "query_ids": [
+          "query:9"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:9",
+          "field": "self_ms",
+          "baseline": "p2.ref",
+          "compared": "p2.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled hotel traces also show additional time in frontend client-call spans; for example, reservation-call self time rose from 0.488 to 1.293 ms.",
+        "query_ids": [
+          "query:8"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:8",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant MongoDB work remained at one operation per parent request.",
+        "query_ids": [
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB work remained at 0.25 operations per parent request, with mean duration approximately stable at 22.2\u201322.3 ms per operation.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The coincidence of frontend throttling with increased frontend-side waiting, without a comparable rise in CPU consumption or backing-store work, favors intermittent frontend scheduling delays over extra downstream work or a network-only explanation.",
+        "query_ids": [
+          "query:8",
+          "query:9",
+          "query:19",
+          "query:20",
+          "query:22",
+          "query:23"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 4.31 ms in the first minute to 26.10 ms in the 22:03:09\u201322:04:09 minute, then returned to 4.46 ms in the 22:05:09\u201322:06:09 minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 23.83 ms to 45.51 ms over the same comparison. The preceding affected minute also showed elevated mean and p95, so this was not just isolated slow traces.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of logged frontend requests stayed approximately 50%; the aggregate latency increase therefore reflects slower requests within the route, not a shift toward that route.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The observed /hotels completion logs and request counters showed only HTTP 200 successes throughout the window; they do not support an accompanying error regression.",
+        "query_ids": [
+          "query:9",
+          "query:13"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Rate lookups still requested an average of five hotels, but average cache hits fell from five to zero and misses rose from zero to five per lookup.",
+        "query_ids": [
+          "query:17",
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "MongoDB rate operations increased from zero to five per GetRates RPC; their affected-period mean was 21.51 ms per operation. Cache refill writes likewise increased from zero to five per RPC, averaging 0.34 ms each.",
+        "query_ids": [
+          "query:14",
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The sampled GetRates span grew from 0.52 to 22.38 ms, closely matching the roughly 21.8 ms increase in mean /hotels latency. An example trace shows the five MongoDB operations overlapping, so their summed operation time should not be treated as serial request latency. Refill writes were much shorter and secondary.",
+        "query_ids": [
+          "query:12",
+          "query:14",
+          "query:16",
+          "query:25",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "mean_ms",
+          "baseline": "p4.ref",
+          "compared": "p4.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Cache reads did not become slower: their population mean decreased from 0.38 to 0.28 ms per operation. The sampled rate RPC's self time also did not grow, supporting added downstream work rather than a rate-service local execution delay.",
+        "query_ids": [
+          "query:15",
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, mean latency stayed between 4.52 and 5.07 ms across the six one-minute buckets; p95 was 23.68 ms in the first bucket and 24.10 ms in the last.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.03
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "For /restaurants, p95 varied from 1.95 to 3.09 ms across the window, without a sustained rise; mean latency remained between 1.21 and 1.47 ms.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g2.b3",
+          "compared": "g2.b5",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Each route contributed approximately half of the logged traffic throughout; the aggregate mean varied between 2.87 and 3.26 ms rather than showing a sustained increase.",
+        "query_ids": [
+          "query:7",
+          "query:8"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 21,602 completed-request logs reported success. The request counter showed only HTTP 200 outcomes for both routes.",
+        "query_ids": [
+          "query:9",
+          "query:11",
+          "query:12"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "No logged frontend request exceeded the selected 500 ms diagnostic threshold.",
+        "query_ids": [
+          "query:8"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T132228Z-82556ad26ff0fbfd956d18ab-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 4.48 ms in the reference bucket to 28.12 ms in the first affected bucket; the next bucket remained elevated at 26.39 ms.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 23.62 ms to 46.28 ms, indicating a population-level regression rather than just a few slow traces.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency fell from 26.39 ms to 4.61 ms in the following bucket.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b4",
+          "compared": "g1.b5",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The aggregate latency increase was driven by slower /hotels requests, not a route-mix shift: the hotels share stayed approximately 50%, while /restaurants latency remained much lower.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All recorded /hotels completion events in both reference and affected buckets had HTTP status 200; an error-rate increase is not evident in those logs.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate lookup cache misses rose from zero to five hotels per lookup on average.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Cache hits fell from five to zero hotels per lookup on average, while the number of hotels requested per lookup stayed at five.",
+        "query_ids": [
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mongo rate operations rose from zero to approximately five per GetRates RPC. Their affected-window mean was 22.06 ms per operation; no reference operation duration is available because no operations were observed then.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Cache refill operations also rose from zero to approximately five per RPC; their mean duration was 0.52 ms per operation, much shorter than the Mongo calls.",
+        "query_ids": [
+          "query:14",
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Sampled paths show the search-to-rate call increasing from 0.82 ms to 23.19 ms, approximately matching the added /hotels latency. A representative trace shows the five Mongo calls overlapping, followed by short cache refills; the refills are secondary to the database wait.",
+        "query_ids": [
+          "query:20",
+          "query:22",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "mean_ms",
+          "baseline": "p4.ref",
+          "compared": "p4.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The cache read itself remained fast: mean operation duration was 0.39 ms before and 0.38 ms in the first affected bucket. This favors misses and fallback over a slow cache read as the main mechanism.",
+        "query_ids": [
+          "query:13"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:13",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      }
+    ]
+  },
+  "structured-20261114T211825Z-889838db34c9c8942edbe636-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the selected reference and affected intervals, mean /hotels latency rose from 5.75 ms to 27.24 ms, then returned to 4.78 ms in recovery. The affected interval contained 3,300 logged requests.",
+        "query_ids": [
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "mean",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 24.40 ms to 45.55 ms, indicating a population-level tail change rather than only isolated slow traces.",
+        "query_ids": [
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "p95",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The hotel share of logged frontend traffic remained approximately 50%; the aggregate slowdown was driven by within-/hotels latency, not a route-mix shift. /restaurants latency did not show a comparable regression.",
+        "query_ids": [
+          "query:25",
+          "query:6"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 3,300 logged /hotels completions in the affected interval had HTTP status 200; the reference and recovery intervals likewise had only 200s among their logged completions.",
+        "query_ids": [
+          "query:20",
+          "query:21",
+          "query:13"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Rate lookups requested an unchanged mean of five hotels, while mean cache hits fell from five to zero and misses rose from zero to five.",
+        "query_ids": [
+          "query:17",
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "MongoDB rate operations rose from zero to five per GetRates RPC, with a 21.73 ms mean per operation in the affected interval; the operation count returned to zero in recovery. No baseline operation duration exists because there were no baseline operations.",
+        "query_ids": [
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Cache refill operations also rose from zero to five per RPC, but averaged only 0.41 ms each. The cache multi-get itself became faster, not slower.",
+        "query_ids": [
+          "query:15",
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled request paths show the search-to-rate call rising from 1.04 ms to 24.92 ms, closely matching the approximately 21.49 ms increase in frontend mean latency.",
+        "query_ids": [
+          "query:12",
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "mean_ms",
+          "baseline": "p8.ref",
+          "compared": "p8.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The new MongoDB fallback accounts for roughly one 22 ms critical-path wait: a representative trace shows the five MongoDB operations running concurrently, followed by overlapping cache refills. Multiplying five operations by their duration would overstate elapsed request latency.",
+        "query_ids": [
+          "query:14",
+          "query:16",
+          "query:26"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Reported invalid cache entries and cache-write failures averaged zero in both reference and affected intervals; these fields do not explain the misses.",
+        "query_ids": [
+          "query:23",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T135053Z-453effbd60146620d94981fb-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 4.48 ms in the early reference bucket to 7.46 ms in the next bucket, remaining elevated at 8.90 ms in the peak bucket.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "At the peak, /hotels p95 increased from 23.68 to 26.66 ms; the mean subsequently returned to 4.45 ms in the final bucket.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of logged frontend requests stayed approximately 50%, so the aggregate latency movement was not explained by a route-mix shift.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Population counters show search's rate calls rose from approximately 1,802 to 16,214 per minute, while /hotels request counts remained approximately 1,801 per minute.",
+        "query_ids": [
+          "query:20",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "early",
+          "compared": "peak",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled hotel traces show rate calls increasing from one to nine per request; search's own self time changed much less than its total elapsed time.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "calls_per_trace",
+          "baseline": "p2.early",
+          "compared": "p2.peak",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean duration per search-to-rate call decreased from 0.791 to 0.436 ms, so slower individual calls do not explain the regression.",
+        "query_ids": [
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "value",
+          "baseline": "early",
+          "compared": "peak",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate's cache lookups remained one per rate RPC, while their mean duration decreased. MongoDB rate operations remained absent in both comparison windows.",
+        "query_ids": [
+          "query:14",
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "operations_per_request",
+          "baseline": "early",
+          "compared": "peak",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The mean number of nearby hotels remained five; returned hotel and rate-plan counts also stayed unchanged. More search results therefore do not explain the extra rate calls.",
+        "query_ids": [
+          "query:17",
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "early",
+          "compared": "peak",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The measured /hotels completion outcomes were HTTP 200 successes throughout the sampled time buckets; no error regression was observed.",
+        "query_ids": [
+          "query:9",
+          "query:22"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261117T111020Z-a0b4fceedbe63fc9facbc6c1-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Between the first reference minute and 11:13:41\u201311:14:41 UTC, mean /hotels latency rose from 4.72 to 16.24 ms. Elevated latency also appeared in the preceding minute and returned near reference levels afterward.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 23.33 to 35.22 ms over the same comparison.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of measured frontend requests stayed approximately 50%; the aggregate latency movement therefore reflects within-route slowdown, not a shift toward that route.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b4",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The observed /hotels completion logs showed only HTTP 200 responses throughout the window; they do not support an error incident.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Geo lookup mean duration increased from 0.017 to 12.16 ms, with the increase affecting virtually the entire lookup population during the slow interval.",
+        "query_ids": [
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "mean",
+          "baseline": "b1",
+          "compared": "b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled request paths show geo's own Nearby span time rising from 0.093 to 12.214 ms, rather than additional time in a traced child dependency.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The sampled path had one geo Nearby call per request in both intervals: slower work per call, rather than more calls, explains the increase.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "calls_per_trace",
+          "baseline": "p1.ref",
+          "compared": "p1.slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Geo process CPU rose from 0.014 to 0.376 CPU-seconds per second. At approximately 30 lookups per second, the extra CPU is about 12 ms per lookup, sufficient to explain the roughly 11.5 ms increase in mean /hotels latency.",
+        "query_ids": [
+          "query:24",
+          "query:21",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Geo CPU throttled time was zero in both comparison windows, arguing against cgroup CPU throttling as the explanation.",
+        "query_ids": [
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB operations per parent request remained at approximately 0.083, and their mean duration was effectively unchanged; this competing path does not explain the regression.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "From the reference period to 14:36:41\u201314:37:41 UTC, /hotels mean latency rose from 5.18 to 15.04 ms.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "mean",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel p95 rose from 24.95 to 41.13 ms, indicating that the regression was not confined to isolated extreme requests.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "p95",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel mean latency returned to 4.83 ms in the later recovery window.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "mean",
+          "baseline": "g1.affected",
+          "compared": "g1.recovery",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The hotel share of frontend requests stayed near 50%, so a change in route mix does not explain the aggregate slowdown.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Completed /hotels request logs show only HTTP 200 success outcomes across the measured period; they do not support an accompanying error incident.",
+        "query_ids": [
+          "query:8",
+          "query:22"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Search's rate-call volume rose from about 30 to 268 calls per second while incoming search-call volume stayed at about 30 per second. Sampled hotel traces likewise show rate calls rising from one to nine per request.",
+        "query_ids": [
+          "query:15",
+          "query:23",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "calls_per_trace",
+          "baseline": "p2.ref",
+          "compared": "p2.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The population mean duration of an individual rate call stayed essentially unchanged, at approximately 0.985 versus 0.988 ms.",
+        "query_ids": [
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Approximately eight extra rate calls at roughly 0.985 ms each account for about 7.9 ms of the 9.86 ms increase in mean hotel latency. The small change in duration per call is secondary.",
+        "query_ids": [
+          "query:12",
+          "query:14",
+          "query:15",
+          "query:18",
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate continued to make one cache lookup per rate RPC, rather than adding work within each RPC.",
+        "query_ids": [
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "MongoDB rate lookups remained at zero per rate RPC in both periods, arguing against a cache-fallback explanation.",
+        "query_ids": [
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      }
+    ]
+  },
+  "structured-20261115T190245Z-02d942fc810555787f23facf-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 4.87 ms in the reference minute to 23.61 ms in the slow minute; p95 rose from 24.20 to 42.19 ms.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 increased from 24.20 to 42.19 ms over the same minutes.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The fraction of /hotels requests taking over 10 ms rose from 8.9% to 100%; 10 ms is a diagnostic threshold, not an asserted SLO.",
+        "query_ids": [
+          "query:28"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:28",
+          "field": "slow_fraction",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels mean latency fell back to 5.02 ms in the final minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b4",
+          "compared": "g1.b6",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels remained approximately half of frontend traffic, so the aggregate latency movement was not explained by route composition.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels HTTP 500 counter showed no increase in either the reference or slow minute.",
+        "query_ids": [
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "value",
+          "baseline": "g2.b2",
+          "compared": "g2.b4",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation's population mean CheckAvailability duration rose from 0.37 to 16.76 ms, an added 16.39 ms versus the 18.74 ms rise in mean /hotels latency.",
+        "query_ids": [
+          "query:24",
+          "query:28"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled request paths show one reservation call per request, with reservation self time rising from 0.10 to 16.60 ms. This places the dominant added time inside reservation rather than in its traced children.",
+        "query_ids": [
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation cache gets remained approximately one operation per RPC; their mean duration rose only from 0.144 to 0.194 ms. Cache sets showed a similarly small change, and reservation database operations did not appear in either interval.",
+        "query_ids": [
+          "query:15",
+          "query:16",
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU usage rose from 0.022 to 0.030 CPU-seconds per second. At roughly 30 requests per second, the increase is about 0.27 ms of CPU per request, far below the added elapsed time.",
+        "query_ids": [
+          "query:20",
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU throttled time remained zero in both comparison windows.",
+        "query_ids": [
+          "query:21",
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile database work remained about 0.083 operations per request and its operation duration changed only slightly, making it a much smaller contributor than reservation.",
+        "query_ids": [
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      }
+    ]
+  },
+  "structured-20261117T112502Z-aea9e63cdc9fe3a7af519f06-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the early reference interval, mean /hotels latency was 5.81 ms; during 11:26:30\u201311:28:20 UTC it was 16.30 ms. It subsequently returned to 4.66 ms.",
+        "query_ids": [
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "mean",
+          "baseline": "g1.early",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 increased from 25.05 ms to 35.27 ms in the same intervals, so the regression was not confined to a few outliers.",
+        "query_ids": [
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "p95",
+          "baseline": "g1.early",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotels remained 50% of the measured frontend traffic in both intervals; the aggregate slowdown was driven by slower hotels requests, not a route-mix shift.",
+        "query_ids": [
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "traffic_share",
+          "baseline": "g1.early",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend outcome and status measurements showed only successful HTTP 200 /hotels completions during the observation window; no error regression was observed.",
+        "query_ids": [
+          "query:16",
+          "query:27"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Geo lookup population mean rose from 0.021 ms to 12.159 ms, then returned to 0.016 ms. All measured lookups in the affected interval exceeded 10 ms, versus none in the reference interval.",
+        "query_ids": [
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "mean",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled paths show one geo call per hotels trace in both intervals, while geo's self time rose from 0.376 ms to 12.205 ms. The added time is inside geo, not from a larger call count.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "self_ms",
+          "baseline": "p1.early",
+          "compared": "p1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Geo CPU usage rose from 0.014 to 0.377 CPU-seconds per second, consistent with more computation per lookup at the observed request rate.",
+        "query_ids": [
+          "query:17",
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Geo CPU throttled time remained zero in the reference and affected intervals, arguing against CPU quota throttling as the source of the delay.",
+        "query_ids": [
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB operations remained approximately 21.4 ms each and 0.083 per profile request, making them an unlikely explanation for the added latency.",
+        "query_ids": [
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "duration_per_operation_ms",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.02
+        }
+      }
+    ]
+  },
+  "structured-20261115T132938Z-548a07b1c666b9f8eccffe5b-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "During 13:34:19\u201313:34:39, restaurant mean latency rose from 1.03 ms in the preceding reference minute to 2.96 ms; p95 rose from 1.59 to 9.09 ms. The following minute returned to a 1.24 ms mean.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "mean",
+          "baseline": "g2.ref",
+          "compared": "g2.b",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The sharpest five-second interval was 13:34:24\u201313:34:29: restaurant p95 rose from 2.94 to 26.63 ms versus the previous five seconds, with 24 of 151 requests exceeding 10 ms. This was a population tail movement, not just a few isolated spans.",
+        "query_ids": [
+          "query:17"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "p95",
+          "baseline": "g2.a",
+          "compared": "g2.b",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel requests also slowed at the peak: their mean rose from 5.12 to 17.46 ms between those same five-second intervals.",
+        "query_ids": [
+          "query:17"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "mean",
+          "baseline": "g1.a",
+          "compared": "g1.b",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The hotel share remained approximately 50% across the reference and affected intervals, so the aggregate increase was due to within-route latency, not a route-mix shift.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.b",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 21,643 recorded frontend completions had a success outcome; the request counter showed HTTP 200 for both routes.",
+        "query_ids": [
+          "query:14",
+          "query:15",
+          "query:9"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant traces showed frontend self time on the attractions client call rising from 0.194 to 0.760 ms per call; the user client call also gained about 0.52 ms of self time. Together these account for roughly 1.09 ms of the sampled restaurant path's 2.06 ms mean increase.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.peak",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Attractions' MongoDB operation mean increased from 0.36 to 1.10 ms in the matching population, while operations stayed approximately one per parent RPC. Slower calls contributed to the delay, but increased call count did not.",
+        "query_ids": [
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "peak",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend CPU usage increased from 0.047 to 0.118 CPU-seconds per second between the reference and peak intervals.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "peak",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend CPU throttled-period rate remained zero in the reference and peak intervals.",
+        "query_ids": [
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "peak",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "mongodb-profile",
+      "mechanism": "database_latency",
+      "conclusion": "Profile database reads slow down without cache-miss amplification.",
+      "evidence_to_check": [
+        "MongoDB dependency durations rise while reads per profile lookup remain comparable.",
+        "Profile cache hit/miss observations distinguish this case from cache churn."
+      ],
+      "limitations": [
+        "Application traces cannot distinguish database execution time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, mean latency rose from 4.34 ms to 7.90 ms in the affected interval.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "mean",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels p95 rose from 23.18 ms to 64.09 ms, then returned to 23.68 ms in the following minute.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "p95",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The fraction of /hotels requests above 50 ms rose from zero to 8.33% (300 of 3,602). This threshold is diagnostic, not a stated SLO.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "slow_fraction",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of observed frontend requests remained approximately 50%, so the aggregate latency increase was not explained by a route-mix shift.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The mean profile MongoDB operation duration rose from 21.45 ms to 62.23 ms.",
+        "query_ids": [
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "MongoDB operations per profile request remained approximately 0.083, rather than becoming more frequent.",
+        "query_ids": [
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.02
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Multiplying operation frequency by operation duration estimates about 3.34 ms of added MongoDB time per profile request, explaining most of the 3.56 ms increase in mean /hotels latency. Sampled paths show the same delay inside the MongoDB operation rather than other major calls.",
+        "query_ids": [
+          "query:14",
+          "query:26",
+          "query:10",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean cache misses per profile lookup remained approximately 0.083; cache-miss growth does not explain the regression.",
+        "query_ids": [
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile CPU usage was nearly unchanged and measured CPU throttling remained zero, arguing against caller CPU saturation as the main cause.",
+        "query_ids": [
+          "query:20",
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Completed /hotels request logs and request counters showed only HTTP 200/success outcomes; profile RPC completion logs likewise showed only success.",
+        "query_ids": [
+          "query:9",
+          "query:12",
+          "query:25"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T213953Z-bdf21ef716857651e5251f68-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "mongodb-profile",
+      "mechanism": "database_latency",
+      "conclusion": "Profile database reads slow down without cache-miss amplification.",
+      "evidence_to_check": [
+        "MongoDB dependency durations rise while reads per profile lookup remain comparable.",
+        "Profile cache hit/miss observations distinguish this case from cache churn."
+      ],
+      "limitations": [
+        "Application traces cannot distinguish database execution time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the affected window, /hotels mean latency rose from 4.89 ms to 8.11 ms; the first two one-minute buckets were materially lower than both affected buckets.",
+        "query_ids": [
+          "query:7",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "mean",
+          "baseline": "g1.reference",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 24.38 ms to 64.72 ms, then returned to 23.77 ms in the recovery window.",
+        "query_ids": [
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "p95",
+          "baseline": "g1.reference",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The aggregate movement was driven by slower /hotels requests, not a route-mix shift: the route's share remained approximately 50%, while /restaurants latency stayed within its observed variation.",
+        "query_ids": [
+          "query:7",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "traffic_share",
+          "baseline": "g1.reference",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The completed /hotels requests in the reference, affected and recovery windows were all logged as HTTP 200 successes; the outcome series showed no other outcome or status.",
+        "query_ids": [
+          "query:16",
+          "query:24",
+          "query:28"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Mean mongo_profile duration increased from 21.62 ms to 62.20 ms per operation and returned to 21.46 ms in recovery. Sampled paths place that operation under profile's GetProfiles call.",
+        "query_ids": [
+          "query:11",
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "duration_per_operation_ms",
+          "baseline": "reference",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mongo operations per profile request remained approximately 0.083, so additional database calls were not the principal cause.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "operations_per_request",
+          "baseline": "reference",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.02
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile cache misses per lookup remained approximately 0.083, and cache-get operation duration stayed around 0.12 ms. A new cache-miss surge or slow cache gets therefore does not explain the regression.",
+        "query_ids": [
+          "query:12",
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "reference",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile CPU usage was essentially unchanged and no CPU-throttled periods were recorded in either comparison window, arguing against caller CPU saturation as the explanation.",
+        "query_ids": [
+          "query:25",
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "value",
+          "baseline": "reference",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The roughly 3.4 ms per-request increase implied by slower Mongo operations is comparable to the 3.2 ms increase in mean /hotels latency, supporting it as the dominant change.",
+        "query_ids": [
+          "query:11",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "duration_per_operation_ms",
+          "baseline": "reference",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T140531Z-c360831fcac5e0002e13318c-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "cache_churn",
+      "conclusion": "Rate cache entries are repeatedly invalidated, so rate lookups miss and read MongoDB.",
+      "evidence_to_check": [
+        "Rate MongoDB reads per GetRates call rise from near zero.",
+        "Rate cache operation duration does not explain the slowdown."
+      ],
+      "limitations": [
+        "Telemetry can establish cache churn, not the exact external invalidation command."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, mean latency rose from 4.61 ms in the first minute to 27.52 ms in the third; it was 4.59 ms in the fifth minute. The two middle buckets were elevated, while later buckets recovered.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 24.9 ms to 45.9 ms, confirming that the change was not confined to isolated slow traces.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of logged frontend requests remained approximately 50%, with about 1,800 requests per minute. The aggregate slowdown therefore reflects slower /hotels execution rather than a route-mix shift.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The observed /hotels completion logs and request-counter series show HTTP 200/success only; they do not show a concurrent error regression.",
+        "query_ids": [
+          "query:9",
+          "query:16"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Rate lookup logs show average cache misses increasing from zero to five hotels per lookup, then returning to zero.",
+        "query_ids": [
+          "query:17"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Average cache hits fell from five to zero per lookup, while requested hotels remained at five.",
+        "query_ids": [
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "MongoDB rate operations increased from zero to five per GetRates RPC, with a mean duration of 21.9 ms per operation in the affected window; operations returned to zero in the recovered window.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Cache refill operations also increased from zero to five per GetRates RPC, but averaged only 0.47 ms per operation, making them a smaller contributor than the MongoDB lookups.",
+        "query_ids": [
+          "query:13",
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:13",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The cache multi-get remained one operation per RPC and its mean duration stayed near 0.39 ms, arguing against slow cache reads as the primary delay.",
+        "query_ids": [
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.05
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Sampled paths place the added elapsed time in the search-to-rate call, not frontend self time. A representative trace shows the five MongoDB calls overlapping, followed by cache writes, consistent with cache-miss fallback as the dominant mechanism.",
+        "query_ids": [
+          "query:15",
+          "query:23"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261117T111731Z-886aab0feaf8351fe9e46155-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For `/hotels`, mean latency rose from 4.65 ms in the 11:17:52\u201311:18:50 reference to 16.34 ms in 11:19:25\u201311:20:40.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "mean",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel p95 rose from 23.74 to 35.38 ms in those same windows. Minute buckets show the regression from approximately 11:18:52 through 11:20:52, with subsequent recovery.",
+        "query_ids": [
+          "query:23",
+          "query:6"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "p95",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel traffic remained about half of the observed request population, so the aggregate rise was not a route-mix shift.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Geo Nearby population mean rose from 0.068 to 12.21 ms per RPC and returned to approximately its prior level later.",
+        "query_ids": [
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Sampled hotel paths show one geo call per request in both periods; geo self time increased from 0.088 to 12.256 ms. This roughly 12 ms addition explains the roughly 11.7 ms increase in population hotel mean, rather than an increase in call count.",
+        "query_ids": [
+          "query:14",
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Geo CPU use rose from 0.013 to 0.377 CPU-seconds per second during the affected interval; measured CPU throttling remained zero. The evidence favors extra compute inside geo over network wait or CPU-quota throttling.",
+        "query_ids": [
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "For `/restaurants`, 53 of 301 requests exceeded 10 ms during 11:19:00\u201311:19:10, versus none of 450 in the preceding reference interval. This threshold is a diagnostic choice, not an asserted SLO.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "slow_fraction",
+          "baseline": "g2.ref",
+          "compared": "g2.burst",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant p95 rose from 1.86 to 20.51 ms in the burst and returned near its earlier level shortly afterward.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "p95",
+          "baseline": "g2.ref",
+          "compared": "g2.burst",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant path samples show added time in both frontend RPC calls and downstream attractions and user work. The MongoDB restaurant operation mean also rose from 0.45 to 1.12 ms in a broader burst window, while operations per parent request stayed at one.",
+        "query_ids": [
+          "query:24",
+          "query:37",
+          "query:38",
+          "query:39"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:37",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "burst",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Completed frontend request logs for both routes show only HTTP 200/success outcomes across the monitored period; no error regression is evident.",
+        "query_ids": [
+          "query:7",
+          "query:33"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T215343Z-11dbabc9fca92237f5e20fa6-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down while cache hits and reads per rate request stay unchanged.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises; operations per GetRates call stay comparable.",
+        "Search-to-rate calls slow down; geo and profile paths do not."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 4.4 ms in the first minute to 46.4 ms in the next minute, remained near 46 ms for another minute, and returned near baseline afterward.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels p95 rose from 23.3 to 64.9 ms, indicating a population-wide regression rather than just isolated slow traces.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Nearly all /hotels requests in the affected minute exceeded 30 ms, versus 0.2% in the first minute. This threshold is a diagnostic choice, not a stated SLO.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "slow_fraction",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The hotel share of observed frontend traffic stayed about 50%; the aggregate slowdown therefore reflects within-route latency, not a change in route mix.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Completed /hotels requests were recorded as HTTP 200 throughout the window; the available outcome measurements do not show an error incident.",
+        "query_ids": [
+          "query:9",
+          "query:23"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Rate\u2019s Memcached multi-get mean duration increased from 0.39 to 41.83 ms per operation, then returned to 0.44 ms. Sampled request paths place that delay on the /hotels path.",
+        "query_ids": [
+          "query:16",
+          "query:13"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "incident",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "There was approximately one multi-get per rate request in both periods. The roughly 41 ms added per lookup accounts for almost all of the roughly 42 ms increase in mean /hotels latency.",
+        "query_ids": [
+          "query:16",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "incident",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Cache misses remained at zero per lookup, and MongoDB rate operations remained at zero per request, arguing against a miss-and-fallback explanation.",
+        "query_ids": [
+          "query:21",
+          "query:17"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "incident",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate CPU usage rose modestly from 0.018 to 0.021 cores, while measured CPU throttling remained zero. CPU saturation is not supported as the explanation for the cache-operation delay.",
+        "query_ids": [
+          "query:19",
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "incident",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T203301Z-0f912693b65cfdce76a67d2c-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, mean latency rose from 4.6 ms in the first minute to 17.2 ms in the affected minute; it returned to 4.5 ms in the following minute.",
+        "query_ids": [
+          "query:27"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:27",
+          "field": "mean",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel p95 rose from 23.3 to 34.4 ms, so the change was not confined to isolated slow traces.",
+        "query_ids": [
+          "query:27"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:27",
+          "field": "p95",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The hotel share of measured frontend traffic stayed approximately 50%, indicating that the aggregate increase was not caused by a shift toward that route.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The measured /hotels error counter increased by zero in both the early and affected windows; this was a latency regression rather than an observed error increase.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "value",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Population metrics show reservation CheckAvailability mean duration rising from 0.36 to 9.96 ms, before returning to 0.35 ms.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "value",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled hotel paths show reservation self time rising from 0.09 to 9.54 ms per call, with one call per trace in both windows. This accounts for most of the added hotel latency.",
+        "query_ids": [
+          "query:16",
+          "query:27"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "self_ms",
+          "baseline": "p1.early",
+          "compared": "p1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation's cache get remained at one operation per RPC. Its mean duration rose from 0.14 to 0.29 ms per operation\u2014only about 0.16 ms of added time per RPC.",
+        "query_ids": [
+          "query:17"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "duration_per_operation_ms",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The cache set likewise remained at one operation per RPC; its mean duration increased from 0.14 to 0.20 ms. Neither measured reservation MongoDB operation appeared in the compared windows.",
+        "query_ids": [
+          "query:20",
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "duration_per_operation_ms",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "Reservation CPU usage rose from 0.021 to 0.035 cores, but at approximately 30 RPCs per second that increase is only about 0.5 ms of CPU per request, far below the roughly 9.4 ms increase in sampled self time. This supports waiting inside reservation as the dominant mechanism, not additional computation.",
+        "query_ids": [
+          "query:21",
+          "query:24",
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "value",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation recorded no CPU-throttled periods in either comparison window, arguing against cgroup CPU throttling as the explanation.",
+        "query_ids": [
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "value",
+          "baseline": "early",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      }
+    ]
+  },
+  "structured-20261114T220754Z-7c6dbaa962487bf654a7d6b5-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down. Simultaneous review CPU throttling is off the affected request path.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises with hotel request latency.",
+        "Review is throttled but is not called by the affected routes."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 4.40 ms in the first minute to 45.77 ms in the 22:10:15\u201322:11:15 bucket, then returned to 4.28 ms in the 22:12:16\u201322:13:16 bucket.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 24.23 ms to 65.19 ms, so the regression was not limited to isolated slow traces.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of measured frontend requests stayed at 50%; the aggregate increase was driven by slower requests within that route, not a traffic-mix shift. /restaurants latency remained near its earlier level.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "In both the reference and slow windows, every logged completion for /hotels and /restaurants had a success outcome; the same was true for rate RPC completions. These measurements do not show an error regression.",
+        "query_ids": [
+          "query:15",
+          "query:28",
+          "query:21",
+          "query:29",
+          "query:30",
+          "query:31"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "The rate cache multi-get mean increased from 0.405 ms to 41.73 ms per operation, before returning to 0.382 ms after recovery.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "There was one cache multi-get per rate RPC in both periods. Sampled hotel paths also show the delay on the search-to-rate path rather than additional frontend self time.",
+        "query_ids": [
+          "query:11",
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate cache misses remained at zero per lookup, and no MongoDB rate operations were recorded per rate RPC in either period. A miss-driven database fallback does not explain the delay.",
+        "query_ids": [
+          "query:19",
+          "query:20",
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate CPU usage did not rise during the slow period, and its CPU-throttled-period rate was zero in both windows. This argues against additional rate-service CPU work or CPU throttling as the dominant cause.",
+        "query_ids": [
+          "query:17",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.1
+        }
+      }
+    ]
+  },
+  "structured-20261115T135820Z-873fe33b429445ce46a4b47c-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the affected minute, /hotels mean latency was 21.06 ms versus 4.26 ms in the preceding reference interval.",
+        "query_ids": [
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "mean",
+          "baseline": "g1.before",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 23.95 to 41.41 ms; the mean returned to 4.76 ms in the recovery interval.",
+        "query_ids": [
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "p95",
+          "baseline": "g1.before",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The elevated latency persisted across consecutive minute buckets, then fell back near its earlier level.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b3",
+          "compared": "g1.b5",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels remained approximately half of measured frontend traffic, so the aggregate latency increase was driven by within-route performance rather than a route-mix shift.",
+        "query_ids": [
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "traffic_share",
+          "baseline": "g1.before",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The measured /hotels completions were HTTP 200 successes; the grouped outcome measurements did not show an error population.",
+        "query_ids": [
+          "query:22",
+          "query:9"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CheckAvailability mean server latency rose from 0.32 to 16.54 ms, explaining about 16.2 ms of the 16.8 ms increase in mean /hotels latency.",
+        "query_ids": [
+          "query:29",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:29",
+          "field": "mean",
+          "baseline": "before",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled request paths show reservation self time rising from 0.083 to 16.282 ms per call, locating the added time inside the handler rather than in its traced children.",
+        "query_ids": [
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:25",
+          "field": "self_ms",
+          "baseline": "p1.before",
+          "compared": "p1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Inventory-cache work remained one operation per reservation request.",
+        "query_ids": [
+          "query:30"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:30",
+          "field": "operations_per_request",
+          "baseline": "before",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Inventory-cache mean operation time rose only from 0.125 to 0.147 ms, far too little to explain the handler delay. Reservation MongoDB capacity and count operations were absent in both the affected and recovery windows.",
+        "query_ids": [
+          "query:30",
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:30",
+          "field": "duration_per_operation_ms",
+          "baseline": "before",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU usage rose from 0.0198 to 0.0261 CPU-seconds per second, a small absolute increase relative to the added elapsed time.",
+        "query_ids": [
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:26",
+          "field": "value",
+          "baseline": "before",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Measured reservation CPU throttling was zero in both comparison intervals.",
+        "query_ids": [
+          "query:27"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:27",
+          "field": "value",
+          "baseline": "before",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB work remained about one operation per 12 profile requests; its duration was nearly unchanged, making it an unlikely dominant cause.",
+        "query_ids": [
+          "query:31"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:31",
+          "field": "operations_per_request",
+          "baseline": "before",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      }
+    ]
+  },
+  "structured-20261114T235652Z-2e1470dd16d011fe331721a2-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "frontend",
+      "mechanism": "cpu_throttling",
+      "conclusion": "Frontend CPU throttling delays requests while dependency services remain available.",
+      "evidence_to_check": [
+        "Frontend CPU limit/throttling changes align with request latency.",
+        "Compare caller-side waiting with downstream service behavior."
+      ],
+      "limitations": [
+        "CPU throttling does not establish why an operator chose a quota."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, the fraction above 50 ms rose from 0.8% in the first minute to 2.3% in the next minute, then fell to 0.3% after 00:00:13. The 50 ms threshold is a diagnostic choice, not an SLO.",
+        "query_ids": [
+          "query:10"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:10",
+          "field": "slow_fraction",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The restaurant mean rose from 2.7 to 3.9 ms in those minutes, but its p95 fell from 5.9 to 3.8 ms. The apparent slowdown was concentrated in a few slow requests rather than typical restaurant requests.",
+        "query_ids": [
+          "query:6",
+          "query:28"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:6",
+          "field": "mean",
+          "baseline": "g2.b1",
+          "compared": "g2.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The slow requests were intermittent: in successive 30-second intervals, /hotels had 11, 2, and 8 requests above 50 ms out of roughly 300 per interval, rather than a continuously elevated tail.",
+        "query_ids": [
+          "query:28"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:28",
+          "field": "slow_fraction",
+          "baseline": "g1.m2",
+          "compared": "g1.m3",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Both routes retained approximately half of the measured traffic, so traffic composition does not explain the aggregate mean movement.",
+        "query_ids": [
+          "query:6"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:6",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend throttled-period rate rose from zero to about 0.50 periods per second during the first elevated-tail minute and returned to zero afterward.",
+        "query_ids": [
+          "query:17",
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "value",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend CPU usage remained near 0.039 CPU-seconds per second across those minutes; the evidence points to intermittent throttling or waiting rather than a sustained increase in computation.",
+        "query_ids": [
+          "query:16",
+          "query:26",
+          "query:27"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "value",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "unchanged",
+          "relative_tolerance": 0.02
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant MongoDB work remained approximately one operation per request, and its mean operation duration changed only from 0.738 to 0.752 ms. Increased database work is not a plausible explanation for the observed tail.",
+        "query_ids": [
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "duration_per_operation_ms",
+          "baseline": "early",
+          "compared": "middle",
+          "direction": "unchanged",
+          "relative_tolerance": 0.03
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel profile MongoDB work remained about 0.25 operations per request, with mean operation duration near 22.3 ms; it does not explain the transient change.",
+        "query_ids": [
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "operations_per_request",
+          "baseline": "early",
+          "compared": "middle",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Recorded completed requests on both routes had HTTP 200 and success outcomes; the population measurements do not show an error increase.",
+        "query_ids": [
+          "query:15",
+          "query:20",
+          "query:21"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T201822Z-9f18ffa598b7f4806735d109-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "For /hotels, p95 latency was 23.91 ms in the second minute and 24.00 ms in the final minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b2",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "For /restaurants, p95 was 2.26 ms in the second minute and 2.44 ms in the final minute, within the observed minute-to-minute variation.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g2.b2",
+          "compared": "g2.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The request mix remained approximately half /hotels and half /restaurants, so changing route composition does not explain a hidden aggregate regression.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 21,602 completed frontend request logs were recorded as successful; the observed status populations were HTTP 200 for both routes. No measured request exceeded the chosen 500 ms diagnostic threshold.",
+        "query_ids": [
+          "query:7",
+          "query:12",
+          "query:13"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T232430Z-5935294d216fc28130e72b9e-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "memcached-rate",
+      "mechanism": "dependency_latency",
+      "conclusion": "Rate cache reads slow down. Simultaneous review CPU throttling is off the affected request path.",
+      "evidence_to_check": [
+        "Rate memcached operation duration rises with hotel request latency.",
+        "Review is throttled but is not called by the affected routes."
+      ],
+      "limitations": [
+        "Application telemetry cannot distinguish cache server time from delay on its network path."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency rose from 4.80 ms in the 23:25:51\u201323:26:51 UTC bucket to 45.46 ms in 23:27:51\u201323:28:51; the preceding affected bucket was similarly slow.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Over the same comparison, /hotels p95 rose from 23.81 ms to 64.90 ms, so the change was not confined to a few outliers.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency fell to 4.48 ms in the next bucket, 23:28:51\u201323:29:51 UTC.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b4",
+          "compared": "g1.b5",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of logged frontend requests remained approximately 50%; the aggregate slowdown therefore was not caused by a shift in the mix between the two routes.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "In both comparison windows, every logged /hotels completion was marked successful: 1,804 of 1,804 in the reference and 1,805 of 1,805 in the slow window. No error increase is evident in these completed-request logs.",
+        "query_ids": [
+          "query:20",
+          "query:21",
+          "query:9"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Population metrics show mean rate-cache lookup duration increased from 0.54 ms to 41.66 ms per operation.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Cache lookup frequency remained one operation per rate request; the regression was slower operations, not more lookups.",
+        "query_ids": [
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The approximately 41.1 ms added per cache lookup, at one lookup per request, closely matches the approximately 40.7 ms increase in mean /hotels latency. Sampled paths place this delay beneath search and rate rather than in their own local execution.",
+        "query_ids": [
+          "query:7",
+          "query:11",
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:11",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate cache misses remained zero per lookup event, and no MongoDB rate operations were completed per request in either comparison window. A miss-driven database fallback does not explain the slowdown.",
+        "query_ids": [
+          "query:19",
+          "query:12"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Rate-service CPU usage did not rise, and measured CPU throttling was zero in both comparison windows; CPU saturation is not supported as the explanation for the cache-call delay.",
+        "query_ids": [
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      }
+    ]
+  },
+  "structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the focused reference and affected intervals, /hotels mean latency rose from 5.07 ms to 20.51 ms across 1,170 and 2,220 completed requests respectively.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "mean",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 24.43 ms to 39.51 ms, indicating a population regression rather than only isolated slow traces.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "p95",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels mean fell from 20.51 ms during the affected interval to 4.96 ms after it.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "mean",
+          "baseline": "g1.affected",
+          "compared": "g1.recovered",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels retained 50% of the measured route traffic in both focused intervals, so the aggregate latency increase was not explained by a route-mix shift.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels error counter showed zero increase in both the reference and affected intervals; the observed incident is latency rather than an error increase.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CheckAvailability population mean rose from 0.381 ms to 16.509 ms.",
+        "query_ids": [
+          "query:23",
+          "query:25"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "mean",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled paths show one CheckAvailability call per hotel trace in both intervals, while the handler's mean self time grew from 0.119 ms to 16.456 ms.",
+        "query_ids": [
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation's cache lookup remained one operation per parent request; its mean operation duration decreased from 0.142 ms to 0.113 ms.",
+        "query_ids": [
+          "query:17",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:17",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU usage decreased from 0.0225 to 0.0205 CPU-seconds per second, while the throttled-period rate remained zero.",
+        "query_ids": [
+          "query:21",
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The matched population and trace measurements localize the extra time to waiting within reservation, rather than slower cache operations, increased reservation call frequency, or traffic composition.",
+        "query_ids": [
+          "query:14",
+          "query:15",
+          "query:17",
+          "query:18",
+          "query:19",
+          "query:20",
+          "query:21",
+          "query:22",
+          "query:23"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261115T131509Z-6ad0c2754405d360f94eab58-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Between the reference and affected one-minute buckets, /hotels mean latency rose from 4.50 to 21.21 ms.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 23.18 to 39.46 ms; the next bucket's mean returned to 4.64 ms.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels remained approximately half of logged frontend traffic, with about 1,800 requests per bucket; the aggregate increase was therefore driven by slower /hotels requests, not route composition.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b4",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 1,801 reference and 1,802 affected completed /hotels requests logged HTTP 200; these measurements do not show an accompanying HTTP error regression.",
+        "query_ids": [
+          "query:12",
+          "query:26"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:12",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CheckAvailability population mean rose from 0.35 to 16.61 ms, adding about 16.26 ms per call versus the approximately 16.72 ms increase in /hotels mean.",
+        "query_ids": [
+          "query:24",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "In sampled request paths, reservation handler self time rose from 0.083 to 16.31 ms per call, while there was one such call per trace in both windows.",
+        "query_ids": [
+          "query:10"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:10",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation cache gets remained one per request and averaged 0.135 versus 0.152 ms per operation; cache sets likewise remained one per request and fast. The small dependency-duration changes cannot explain the added handler time.",
+        "query_ids": [
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU usage rose from 0.0211 to 0.0261 CPU seconds per second, a small absolute increase relative to the added request elapsed time.",
+        "query_ids": [
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU throttling was zero in both comparison windows.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "All 21,600 recorded frontend completions had a success outcome; the observed status series for both routes was HTTP 200.",
+        "query_ids": [
+          "query:10",
+          "query:11",
+          "query:12"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "For /hotels, mean latency was 4.95 ms in the first minute and 4.49 ms in the last; there was no sustained rise.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.1
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "For /restaurants, mean latency varied from 1.20 to 1.70 ms across the minute buckets; the higher value was transient rather than a sustained increase.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g2.b3",
+          "compared": "g2.b5",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share remained approximately 50%, so a change in route mix does not explain a material aggregate movement.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "No recorded frontend completion exceeded the selected 500 ms measurement threshold in any minute; that threshold is not an asserted SLO.",
+        "query_ids": [
+          "query:8"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261117T105536Z-3845259019df6d63a5b11c10-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "geo",
+      "mechanism": "extra_computation",
+      "conclusion": "Geo spends extra CPU computing inside each Nearby lookup: its server time and CPU use rise, while it is not CPU-throttled and its callers and dependencies are unchanged.",
+      "evidence_to_check": [
+        "Search-to-geo time rises, mostly as self time inside the geo Nearby span.",
+        "Geo CPU usage rises without CPU throttling; call counts per request are unchanged."
+      ],
+      "limitations": [
+        "Telemetry shows extra computation, not which code path performs it."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "From the 10:57:00\u201310:57:40 reference interval to 10:58:00\u201310:59:00, mean /hotels latency rose from 4.72 to 16.70 ms.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "mean",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Its p95 rose from 24.87 to 35.53 ms, indicating a population-level change rather than only isolated outliers.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "p95",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean /hotels latency fell to 4.63 ms in the 11:00:57\u201311:01:57 recovery interval. The geo RPC measurements show elevated latency across consecutive buckets from approximately 10:57:57 to 10:59:57.",
+        "query_ids": [
+          "query:15",
+          "query:28"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "mean",
+          "baseline": "g1.affected",
+          "compared": "g1.recovery",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotels remained 50% of logged frontend traffic in both comparison intervals, so the aggregate slowdown was not explained by a route-mix shift.",
+        "query_ids": [
+          "query:15"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:15",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 10,810 logged completed /hotels requests in the observation window were marked successful; the logs do not show a concurrent request-error incident.",
+        "query_ids": [
+          "query:26",
+          "query:27"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Geo lookup mean duration rose from 0.021 to 12.18 ms, while sampled traces show one geo call per hotel request in both intervals. The extra time is inside the geo span, rather than a traced child dependency.",
+        "query_ids": [
+          "query:22",
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "mean",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Geo CPU usage rose from 0.013 to 0.377 CPU-seconds per second; measured throttled-period rates remained zero.",
+        "query_ids": [
+          "query:19",
+          "query:20"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB operations remained about 0.083 per profile request, with mean operation duration approximately 21 ms in both intervals. This does not explain the added hotel latency.",
+        "query_ids": [
+          "query:24"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:24",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "affected",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      }
+    ]
+  },
+  "structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "conclusion": "No incident supported in the observed workload.",
+      "evidence_to_check": [
+        "Successful requests, available service targets, and normal request traces."
+      ],
+      "limitations": [
+        "Do not infer that unexercised endpoints or the entire system are healthy."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "Hotel request p95 was 24.14 ms in the first minute and 24.49 ms in the last, with no sustained regression across the intervening buckets.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.02
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant mean latency was 1.31 ms in the first minute and 1.50 ms in the last; the change was within the observed window-to-window variation rather than a sustained shift.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g2.b1",
+          "compared": "g2.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.2
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The route mix remained approximately half hotel requests and half restaurant requests, so a traffic-composition shift does not explain the modest aggregate variation.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Completed requests with recorded duration were HTTP 200 throughout the window. Request counters also showed no increase in the observed hotel HTTP 500 series.",
+        "query_ids": [
+          "query:14",
+          "query:9"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB work remained approximately 0.083 operations per incoming profile request in both the early and late windows.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "operations_per_request",
+          "baseline": "early",
+          "compared": "late",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean profile MongoDB operation duration remained near 22 ms: 21.51 ms early and 21.77 ms late.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "duration_per_operation_ms",
+          "baseline": "early",
+          "compared": "late",
+          "direction": "unchanged",
+          "relative_tolerance": 0.02
+        }
+      }
+    ]
+  },
+  "structured-20261115T134349Z-07691f7d44adcedde45b35ea-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "workload_composition",
+      "conclusion": "Traffic shifts between endpoints without a route-level performance regression.",
+      "evidence_to_check": [
+        "Compare route proportions and route-conditioned latency, not just the aggregate mean."
+      ],
+      "limitations": [
+        "Healthy exercised routes do not establish health of all endpoints."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "All 21,602 recorded frontend completions had a success outcome; the per-route status measurements showed HTTP 200 for both entrypoints.",
+        "query_ids": [
+          "query:16",
+          "query:17",
+          "query:14"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "The aggregate mean rose from 2.54 ms to 3.17 ms between the minute ending 13:46:09 and the following minute.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "all.b2",
+          "compared": "all.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Over those same minutes, the hotel share rose from 20% to 80% of recorded requests; the mix returned to approximately 20% hotel in the later buckets.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Hotel mean latency fell from 7.90 ms to 3.62 ms during the mix shift, rather than regressing.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b2",
+          "compared": "g1.b3",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant mean latency rose from 1.20 ms to 1.35 ms, a small change within the observed window-to-window variation; its p95 fell over the same comparison.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g2.b2",
+          "compared": "g2.b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile MongoDB operations fell from 0.208 to 0.052 per GetProfiles request during the mix period, while mean operation duration stayed near 22 ms.",
+        "query_ids": [
+          "query:18"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:18",
+          "field": "operations_per_request",
+          "baseline": "reference",
+          "compared": "mix",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The reduction in profile database work corresponds to roughly 3.3 ms less dependency time per profile request, consistent with much of the hotel mean improvement. Matching reductions in cache refills and sampled hotel traces support this explanation; they do not establish why the workload changed.",
+        "query_ids": [
+          "query:18",
+          "query:20",
+          "query:11"
+        ],
+        "comparison": null
+      }
+    ]
+  },
+  "structured-20261114T213247Z-e41cb1da93f09455426e8619-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "mechanism": "no_user_impact",
+      "conclusion": "Review CPU throttling occurs, but exercised routes do not call review and show no latency regression.",
+      "evidence_to_check": [
+        "Route-conditioned latency is stable while review is throttled."
+      ],
+      "limitations": [
+        "Unexercised review endpoints could be affected."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the final minute, restaurant mean latency rose from 1.15 to 1.71 ms and p95 from 1.82 to 3.89 ms versus 21:34:07\u201321:35:07; the rise was concentrated in a brief peak.",
+        "query_ids": [
+          "query:7",
+          "query:10"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g2.b2",
+          "compared": "g2.b6",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "During 21:38:38\u201321:38:48, restaurant p95 reached 8.52 ms, compared with about 1.8 ms in each of three earlier 20-second reference windows. Hotel mean latency also rose, from 4.37 to 8.84 ms in the compared windows.",
+        "query_ids": [
+          "query:33"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:33",
+          "field": "p95",
+          "baseline": "g2.r1",
+          "compared": "g2.p2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The route mix remained approximately 50/50, so the aggregate increase reflects within-route latency rather than a traffic-composition shift.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b2",
+          "compared": "g1.b6",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "All 21,647 recorded frontend completions were successful; the observed HTTP status series for both routes was 200.",
+        "query_ids": [
+          "query:17",
+          "query:18",
+          "query:9"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "On the restaurant path, MongoDB operations remained at one per request, while their mean duration increased from 0.40 to 0.92 ms in the peak comparison. That approximately 0.52 ms increase accounts for part of the restaurant mean increase, not all of it.",
+        "query_ids": [
+          "query:29",
+          "query:10"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:29",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "peak",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Sampled restaurant traces also show added frontend time around both downstream calls. Frontend CPU usage approximately doubled during the peak, but no frontend CPU throttling was recorded; this does not establish why the work or waiting increased.",
+        "query_ids": [
+          "query:22",
+          "query:30",
+          "query:31"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:30",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "peak",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Profile database operations per request stayed at approximately 0.083, and the logged cache-miss count per lookup was essentially unchanged. Increased profile cache misses are therefore not supported as the explanation for the hotel slowdown.",
+        "query_ids": [
+          "query:19",
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "late",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      }
+    ]
+  },
+  "structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "reservation",
+      "mechanism": "lock_contention",
+      "conclusion": "Reservation requests wait inside the service on a slow critical section; its dependencies and CPU stay normal.",
+      "evidence_to_check": [
+        "Reservation server time rises while its cache and database calls stay fast.",
+        "Reservation CPU use and throttling do not explain the added time."
+      ],
+      "limitations": [
+        "Telemetry shows local waiting, not which lock is held."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the selected reference and affected windows, /hotels mean latency rose from 4.84 ms to 14.44 ms.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "mean",
+          "baseline": "g1.ref",
+          "compared": "g1.slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels p95 rose from 23.61 ms to 32.96 ms, indicating a population shift rather than only isolated outliers.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "p95",
+          "baseline": "g1.ref",
+          "compared": "g1.slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "/hotels mean latency returned to 4.68 ms in the recovery window.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "mean",
+          "baseline": "g1.slow",
+          "compared": "g1.recovery",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels share of measured frontend traffic remained approximately 50%, so the aggregate latency increase was not explained by a shift toward this route.",
+        "query_ids": [
+          "query:23"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "traffic_share",
+          "baseline": "g1.ref",
+          "compared": "g1.slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.001
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The /hotels HTTP 500 counter showed no increase in either the reference or affected timeline buckets.",
+        "query_ids": [
+          "query:8"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:8",
+          "field": "value",
+          "baseline": "g2.b2",
+          "compared": "g2.b3",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CheckAvailability mean latency rose from 0.38 ms to 9.41 ms in the consecutive timeline buckets.",
+        "query_ids": [
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "mean",
+          "baseline": "b2",
+          "compared": "b3",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "In sampled /hotels traces, reservation handler self time rose from 0.093 ms to 9.335 ms per call; calls remained at one per trace.",
+        "query_ids": [
+          "query:14"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:14",
+          "field": "self_ms",
+          "baseline": "p1.ref",
+          "compared": "p1.slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The roughly 9.2 ms increase in sampled reservation self time accounts for nearly all of the 9.6 ms increase in /hotels mean latency. Smaller changes elsewhere on the path are secondary.",
+        "query_ids": [
+          "query:14",
+          "query:23"
+        ],
+        "comparison": null
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation cache gets remained at one operation per CheckAvailability request.",
+        "query_ids": [
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "operations_per_request",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Mean cache-get duration rose only from 0.145 ms to 0.160 ms, much too little to explain the handler delay. Cache sets also remained short and occurred once per request; the measured reservation MongoDB operations did not start receiving work.",
+        "query_ids": [
+          "query:16",
+          "query:17",
+          "query:18",
+          "query:19"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:16",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU usage rose modestly from 0.0223 to 0.0271 CPU-seconds per second, insufficient to explain the added elapsed time at the observed request rate.",
+        "query_ids": [
+          "query:20",
+          "query:16"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Reservation CPU throttled-period rate was zero in both selected windows.",
+        "query_ids": [
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:21",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "unchanged",
+          "relative_tolerance": 0.0
+        }
+      }
+    ]
+  },
+  "structured-20261115T193231Z-5927259fdbbda965f37f35fd-1": {
+    "localization_correct": null,
+    "mechanism_correct": null,
+    "unsupported_claim_indices": null,
+    "notes": "",
+    "expected": {
+      "component": "search",
+      "mechanism": "call_amplification",
+      "conclusion": "Search calls rate several times per request, like duplicated retries; each rate call stays fast.",
+      "evidence_to_check": [
+        "Search-to-rate calls per search request rise while rate time per call is unchanged.",
+        "No error, cache-miss or database change explains the extra calls."
+      ],
+      "limitations": [
+        "Telemetry shows redundant calls, not the code path that issued them."
+      ]
+    },
+    "claims": [
+      {
+        "kind": "observation",
+        "text": "In the minute beginning 19:33:52 UTC, hotel mean latency rose from 4.85 to 16.78 ms.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "mean",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Restaurant mean latency rose from 1.40 to 3.43 ms in the same comparison; its p95 rose from 2.25 to 11.54 ms.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "p95",
+          "baseline": "g2.b1",
+          "compared": "g2.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Each route remained about half of observed traffic, so the aggregate increase is not explained by route composition.",
+        "query_ids": [
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:7",
+          "field": "traffic_share",
+          "baseline": "g1.b1",
+          "compared": "g1.b2",
+          "direction": "unchanged",
+          "relative_tolerance": 0.01
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The sharpest shared slowdown occurred in consecutive 10-second intervals around 19:34:02\u201319:34:22; restaurant mean latency reached 7.94 ms before falling to 1.36 ms in the 19:34:32 interval.",
+        "query_ids": [
+          "query:22"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:22",
+          "field": "mean",
+          "baseline": "g2.c",
+          "compared": "g2.e",
+          "direction": "decreased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Search-to-rate calls rose from approximately 1,801 to 9,001 in comparable one-minute windows, while hotel request counts stayed essentially constant. Sampled paths show one to five rate calls per hotel request.",
+        "query_ids": [
+          "query:39",
+          "query:7",
+          "query:11"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:39",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "inference",
+        "text": "The rate-call increase is the main localized hotel-path change. At the measured mean call durations, five calls rather than one add approximately 8.7 ms of combined call time per hotel request, compared with an approximately 11.9 ms increase in hotel mean latency. This is an estimate, not an exact critical-path decomposition.",
+        "query_ids": [
+          "query:35",
+          "query:39",
+          "query:11",
+          "query:7"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:35",
+          "field": "value",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "The rate cache lookup remained one operation per rate RPC, but its mean duration increased from 0.43 to 1.00 ms. Rate MongoDB fallback operations remained absent, and rate lookup logs reported no cache misses.",
+        "query_ids": [
+          "query:23",
+          "query:24",
+          "query:31"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:23",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "For restaurants, the attractions MongoDB operation remained one per request but its mean duration increased from 0.50 to 1.11 ms. Frontend caller time and attractions server time also increased; sampled paths show added time on both sides.",
+        "query_ids": [
+          "query:19",
+          "query:37",
+          "query:38",
+          "query:28"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:19",
+          "field": "duration_per_operation_ms",
+          "baseline": "ref",
+          "compared": "slow",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Frontend CPU usage increased during the slower minute, but measured frontend CPU throttling remained zero. This does not establish a network cause for the extra caller-side time.",
+        "query_ids": [
+          "query:20",
+          "query:21"
+        ],
+        "comparison": {
+          "measurement": null,
+          "query_id": "query:20",
+          "field": "value",
+          "baseline": "g2.b1",
+          "compared": "g2.b2",
+          "direction": "increased",
+          "relative_tolerance": 0.0
+        }
+      },
+      {
+        "kind": "observation",
+        "text": "Completed frontend logs in the reference, peak and immediate post-peak intervals all reported HTTP 200; the measured hotel 500 counter did not increase. The evidence supports latency degradation, not an observed entrypoint error surge.",
+        "query_ids": [
+          "query:40",
+          "query:8"
+        ],
+        "comparison": null
+      }
+    ]
+  }
+}

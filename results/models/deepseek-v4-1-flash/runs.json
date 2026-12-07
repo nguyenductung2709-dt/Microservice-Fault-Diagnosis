@@ -1,0 +1,282 @@
+[
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T221506Z-f361442700715141c2420fe4-1",
+    "case": "experiments/artifacts/heldout-v1/shifted/20261114T221506Z-f361442700715141c2420fe4",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T221506Z-f361442700715141c2420fe4-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T211115Z-d1583c3b24dfb2f3b208bebd-1",
+    "case": "experiments/artifacts/heldout-v1/standard/20261114T211115Z-d1583c3b24dfb2f3b208bebd",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T211115Z-d1583c3b24dfb2f3b208bebd-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T201109Z-06552b53994b570495469046-1",
+    "case": "experiments/artifacts/heldout-v3/standard/20261115T201109Z-06552b53994b570495469046",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T201109Z-06552b53994b570495469046-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-1",
+    "case": "experiments/artifacts/heldout-v2/shifted/20261115T141240Z-55c59b9b7234137bdf1a8a97",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T235009Z-c0193bd72e981bb6855007ae-1",
+    "case": "experiments/artifacts/heldout-v1/standard/20261114T235009Z-c0193bd72e981bb6855007ae",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T235009Z-c0193bd72e981bb6855007ae-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-1",
+    "case": "experiments/artifacts/heldout-v1/shifted/20261114T220048Z-5dc11a436fe75ff0c4a0535e",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-1",
+    "case": "experiments/artifacts/heldout-v2/shifted/20261115T141947Z-e7a63a5347f667a4a7d7377d",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T132228Z-82556ad26ff0fbfd956d18ab-1",
+    "case": "experiments/artifacts/heldout-v2/standard/20261115T132228Z-82556ad26ff0fbfd956d18ab",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T132228Z-82556ad26ff0fbfd956d18ab-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T211825Z-889838db34c9c8942edbe636-1",
+    "case": "experiments/artifacts/heldout-v1/standard/20261114T211825Z-889838db34c9c8942edbe636",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T211825Z-889838db34c9c8942edbe636-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T135053Z-453effbd60146620d94981fb-1",
+    "case": "experiments/artifacts/heldout-v2/shifted/20261115T135053Z-453effbd60146620d94981fb",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T135053Z-453effbd60146620d94981fb-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261117T111020Z-a0b4fceedbe63fc9facbc6c1-1",
+    "case": "experiments/artifacts/heldout-v4/standard/20261117T111020Z-a0b4fceedbe63fc9facbc6c1",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261117T111020Z-a0b4fceedbe63fc9facbc6c1-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-1",
+    "case": "experiments/artifacts/heldout-v2/standard/20261115T143421Z-1bf08748069ee3fb36d36fb8",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T190245Z-02d942fc810555787f23facf-1",
+    "case": "experiments/artifacts/heldout-v3/standard/20261115T190245Z-02d942fc810555787f23facf",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T190245Z-02d942fc810555787f23facf-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261117T112502Z-aea9e63cdc9fe3a7af519f06-1",
+    "case": "experiments/artifacts/heldout-v4/shifted/20261117T112502Z-aea9e63cdc9fe3a7af519f06",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261117T112502Z-aea9e63cdc9fe3a7af519f06-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T132938Z-548a07b1c666b9f8eccffe5b-1",
+    "case": "experiments/artifacts/heldout-v2/standard/20261115T132938Z-548a07b1c666b9f8eccffe5b",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T132938Z-548a07b1c666b9f8eccffe5b-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-1",
+    "case": "experiments/artifacts/heldout-v1/shifted/20261114T222213Z-c69cd2e8148a4354eeb1a8b7",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T213953Z-bdf21ef716857651e5251f68-1",
+    "case": "experiments/artifacts/heldout-v1/standard/20261114T213953Z-bdf21ef716857651e5251f68",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T213953Z-bdf21ef716857651e5251f68-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T140531Z-c360831fcac5e0002e13318c-1",
+    "case": "experiments/artifacts/heldout-v2/shifted/20261115T140531Z-c360831fcac5e0002e13318c",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T140531Z-c360831fcac5e0002e13318c-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261117T111731Z-886aab0feaf8351fe9e46155-1",
+    "case": "experiments/artifacts/heldout-v4/shifted/20261117T111731Z-886aab0feaf8351fe9e46155",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261117T111731Z-886aab0feaf8351fe9e46155-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T215343Z-11dbabc9fca92237f5e20fa6-1",
+    "case": "experiments/artifacts/heldout-v1/shifted/20261114T215343Z-11dbabc9fca92237f5e20fa6",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T215343Z-11dbabc9fca92237f5e20fa6-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T203301Z-0f912693b65cfdce76a67d2c-1",
+    "case": "experiments/artifacts/heldout-v3/shifted/20261115T203301Z-0f912693b65cfdce76a67d2c",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T203301Z-0f912693b65cfdce76a67d2c-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T220754Z-7c6dbaa962487bf654a7d6b5-1",
+    "case": "experiments/artifacts/heldout-v1/shifted/20261114T220754Z-7c6dbaa962487bf654a7d6b5",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T220754Z-7c6dbaa962487bf654a7d6b5-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T135820Z-873fe33b429445ce46a4b47c-1",
+    "case": "experiments/artifacts/heldout-v2/shifted/20261115T135820Z-873fe33b429445ce46a4b47c",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T135820Z-873fe33b429445ce46a4b47c-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T235652Z-2e1470dd16d011fe331721a2-1",
+    "case": "experiments/artifacts/heldout-v1/shifted/20261114T235652Z-2e1470dd16d011fe331721a2",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T235652Z-2e1470dd16d011fe331721a2-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T201822Z-9f18ffa598b7f4806735d109-1",
+    "case": "experiments/artifacts/heldout-v3/standard/20261115T201822Z-9f18ffa598b7f4806735d109",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T201822Z-9f18ffa598b7f4806735d109-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T232430Z-5935294d216fc28130e72b9e-1",
+    "case": "experiments/artifacts/heldout-v1/standard/20261114T232430Z-5935294d216fc28130e72b9e",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T232430Z-5935294d216fc28130e72b9e-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-1",
+    "case": "experiments/artifacts/heldout-v3/shifted/20261115T193955Z-1f5afd07cdeb24f4b4209c1a",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T131509Z-6ad0c2754405d360f94eab58-1",
+    "case": "experiments/artifacts/heldout-v2/standard/20261115T131509Z-6ad0c2754405d360f94eab58",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T131509Z-6ad0c2754405d360f94eab58-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-1",
+    "case": "experiments/artifacts/heldout-v2/standard/20261115T133644Z-fd9a93d66671aa03a560d9a5",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261117T105536Z-3845259019df6d63a5b11c10-1",
+    "case": "experiments/artifacts/heldout-v4/standard/20261117T105536Z-3845259019df6d63a5b11c10",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261117T105536Z-3845259019df6d63a5b11c10-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-1",
+    "case": "experiments/artifacts/heldout-v3/shifted/20261115T204016Z-44a1134375f5a53c3d5cac0d",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T134349Z-07691f7d44adcedde45b35ea-1",
+    "case": "experiments/artifacts/heldout-v2/standard/20261115T134349Z-07691f7d44adcedde45b35ea",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T134349Z-07691f7d44adcedde45b35ea-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261114T213247Z-e41cb1da93f09455426e8619-1",
+    "case": "experiments/artifacts/heldout-v1/standard/20261114T213247Z-e41cb1da93f09455426e8619",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261114T213247Z-e41cb1da93f09455426e8619-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-1",
+    "case": "experiments/artifacts/heldout-v3/standard/20261115T200355Z-5dba868de0f14e14abc2ac5f",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-1"
+  },
+  {
+    "expected_source_sha256": "e6273c1c4ae95c5946f8bf0878beab6e12278398073fb71ede511ce4666346aa",
+    "baseline_ref": null,
+    "id": "structured-20261115T193231Z-5927259fdbbda965f37f35fd-1",
+    "case": "experiments/artifacts/heldout-v3/shifted/20261115T193231Z-5927259fdbbda965f37f35fd",
+    "mode": "structured",
+    "output": "experiments/artifacts/evaluations/model-deepseek-v4-1-flash/structured-20261115T193231Z-5927259fdbbda965f37f35fd-1"
+  }
+]

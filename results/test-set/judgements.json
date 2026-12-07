@@ -1,0 +1,527 @@
+{
+  "structured-20261114T213247Z-e41cb1da93f09455426e8619-3": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis claims a real late-window latency regression in both frontend routes and leaves its cause unresolved. The expected mechanism is no user impact: the throttled review service is not exercised by those routes, whose latency remains stable.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T213247Z-e41cb1da93f09455426e8619-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis says there is no sustained incident, but it does not identify the expected mechanism: review throttling has no impact because the exercised routes do not call review. It instead attributes the brief increase to transient latency variation.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T211115Z-d1583c3b24dfb2f3b208bebd-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in the rate service\u2019s Memcached lookup path, with lookup frequency unchanged, and places it on the memcached-rate dependency. It also appropriately leaves open whether the delay is within Memcached or on the client-to-cache network path.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T134349Z-07691f7d44adcedde45b35ea-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis attributes the small aggregate latency change to a shift in request composition between routes, while noting no sustained route-level regression. This matches the expected healthy workload-composition explanation.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T220754Z-7c6dbaa962487bf654a7d6b5-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies slower memcached-rate calls on the affected path as the cause of the latency increase. It appropriately leaves open whether the delay is inside the cache server or on the network path; review CPU throttling is not blamed.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T213953Z-bdf21ef716857651e5251f68-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis attributes the added latency to longer MongoDB client operations on mongodb-profile, with no increase in operations per request or evidence of cache-path slowdown. This matches database latency without cache-miss amplification; it also appropriately notes that the measurements cannot separate database execution time from network-path delay.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T201109Z-06552b53994b570495469046-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased rate-service calls per /hotels trace originating from search, while individual rate calls remain fast. This matches call amplification on search; it appropriately leaves the trigger for the extra lookups unknown.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T132938Z-548a07b1c666b9f8eccffe5b-3": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis says no sustained frontend regression, but it does not identify the expected explanation: review throttling is isolated from the exercised routes because they do not call review. It leaves the brief latency change unexplained instead.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no sustained regression or incident mechanism is supported in the observed routes and workload, matching the expected healthy classification. It does not claim that unobserved endpoints or the entire system are healthy.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T215343Z-11dbabc9fca92237f5e20fa6-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in rate\u2019s calls to the memcached-rate dependency, with operation counts unchanged. It also preserves the expected limitation that telemetry cannot distinguish cache-server delay from network-path delay.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T132938Z-548a07b1c666b9f8eccffe5b-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis says there was no sustained incident, but it does not identify the expected mechanism: review throttling has no impact because the exercised routes do not call review and their latency is stable. Instead, it suggests a brief MongoDB-attractions slowdown as a possible contributor.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T193231Z-5927259fdbbda965f37f35fd-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased Rate/GetRates fan-out from search, matching the expected call amplification mechanism. It also discusses other delays, but explicitly attributes the search-route regression in part to the increased calls.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T201822Z-9f18ffa598b7f4806735d109-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says the observed frontend evidence does not support an incident and reports no route-level latency regression or errors, matching the expected healthy finding for the observed workload.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T232430Z-5935294d216fc28130e72b9e-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies slow memcached rate-cache reads on the affected request path as the cause, matching dependency latency in memcached-rate. It also appropriately leaves open whether the delay is inside the cache or on the network path.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T211115Z-d1583c3b24dfb2f3b208bebd-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency per memcached-rate read, with the operation count unchanged, and localizes the delay to the cache read path. It appropriately leaves open whether the delay is in the cache backend or network/client path, matching the expected dependency-latency mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T131509Z-6ad0c2754405d360f94eab58-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies requests waiting inside the reservation service, while measured dependencies remain fast and CPU saturation or throttling does not explain the delay. The specific lock or trigger can remain unknown.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T221506Z-f361442700715141c2420fe4-3": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis correctly reports no sustained latency regression or error increase, but it does not identify the expected explanation: review CPU throttling is occurring while the exercised routes do not call review. It leaves the cause of the harmless observations unlocalized.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T213247Z-e41cb1da93f09455426e8619-1": {
+    "mechanism_correct": false,
+    "rationale": "The expected answer is that there is no user-impacting regression because the exercised routes do not call the throttled review service. The diagnosis instead asserts a frontend latency regression and attributes it tentatively to increased frontend-side processing.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T134349Z-07691f7d44adcedde45b35ea-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies a healthy workload-composition shift: traffic proportions changed between routes, moving the aggregate mean without a sustained route-level latency regression.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T201109Z-06552b53994b570495469046-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies call amplification in the search service: it reports five search-to-rate calls per trace instead of one, while individual lookup duration remains unchanged. This matches the expected mechanism; the trigger for the extra calls is appropriately left unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies slower MongoDB profile calls on the mongodb-profile dependency, with the number of calls per request and cache-miss frequency stable. This matches database latency without cache-miss amplification; leaving execution time versus network delay unresolved is consistent with the expected limitation.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no incident or meaningful regression is supported in the observed frontend workload, matching the expected healthy conclusion. It does not claim that unobserved endpoints or the entire system are healthy.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T221506Z-f361442700715141c2420fe4-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis reports stable monitored routes and no incident, but it does not identify the expected explanation: review CPU throttling is irrelevant because the exercised routes do not call review.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no incident is supported in the observed workload and describes no sustained latency or error regression. It does not claim that unobserved endpoints or the entire system are healthy.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies additional waiting inside the reservation service, with measured dependencies fast and CPU/throttling not explaining the delay. That matches the expected lock-contention mechanism; the specific lock need not be identified.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T235652Z-2e1470dd16d011fe331721a2-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis identifies frontend CPU throttling as a possible contributor, especially for /restaurants, but explicitly says it does not explain /hotels and that a shared root cause is not established. It instead attributes /hotels latency to unexplained waiting inside search, so it does not commit to frontend CPU throttling as the incident\u2019s causal mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T140531Z-c360831fcac5e0002e13318c-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies rate-cache misses followed by MongoDB rate lookups, matching the expected cache-churn mechanism on the rate service. It also notes that cache operations themselves did not slow and leaves only the specific invalidation trigger unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis correctly concludes that no incident is supported in the observed workload, notes successful requests and no sustained latency regression, and limits its conclusion to the observed interval.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T135820Z-873fe33b429445ce46a4b47c-3": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the added time to the reservation service and rules out slow measured dependencies and CPU throttling, but it explicitly leaves added work versus waiting unresolved. It therefore does not identify the expected lock-contention mechanism\u2014waiting inside a slow critical section.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T140531Z-c360831fcac5e0002e13318c-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies cache misses in the rate service causing MongoDB fallback reads, which matches the expected cache-churn mechanism. It appropriately leaves the trigger for the missing entries unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T213953Z-bdf21ef716857651e5251f68-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in MongoDB profile calls to `mongodb-profile` while call frequency remains steady, ruling against cache-miss amplification. It appropriately leaves database execution versus network-path delay unresolved, consistent with the expected mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis localizes the added delay to waiting inside reservation.CheckAvailability, while cache operations remain fast and CPU throttling is absent. That matches the expected local lock-contention/slow-critical-section mechanism; identifying the specific lock is not required.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T135820Z-873fe33b429445ce46a4b47c-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the added time to reservation and rules against slower cache calls and CPU throttling, but it leaves waiting versus internal logic/computation unresolved. It does not identify the expected lock-contention mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T140531Z-c360831fcac5e0002e13318c-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies rate-cache misses causing MongoDB reads and cache refills on the rate service. That is the expected cache-churn mechanism; the specific cause of the entries becoming absent may remain unknown.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T190245Z-02d942fc810555787f23facf-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies added local waiting/blocking inside the reservation service, with CPU and dependency delays not explaining it. That matches the expected lock-contention mechanism; the specific lock or trigger may remain unidentified.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T132228Z-82556ad26ff0fbfd956d18ab-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies cache misses in the rate service causing MongoDB rate lookups, matching the expected cache-churn mechanism. It appropriately leaves the trigger for the misses unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T215343Z-11dbabc9fca92237f5e20fa6-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in the rate service\u2019s memcached-rate read path, with the operation count and cache hit/miss behavior unchanged. This matches the expected dependency-latency mechanism and appropriately leaves cache-server time versus network/client-side delay unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the added time to reservation but leaves its mechanism unresolved, explicitly treating local time versus waiting as uncertain. It does not identify lock contention or affirm that requests wait inside the service.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies call amplification in search: roughly nine rate calls per request instead of one, with per-call duration unchanged. This matches the expected mechanism; the trigger for the extra calls is appropriately left unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T211825Z-889838db34c9c8942edbe636-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies rate-cache misses and MongoDB fallback work in the rate service, matching the expected cache-churn mechanism. It appropriately leaves the reason the entries became absent unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T220754Z-7c6dbaa962487bf654a7d6b5-3": {
+    "mechanism_correct": false,
+    "rationale": "The expected mechanism is increased latency for rate-cache reads on memcached-rate. The diagnosis localizes the issue to that service but explicitly says the cause remains unresolved and does not claim that Memcached operations are slow.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies rate-cache misses followed by MongoDB fallback and cache refill on the rate service. That matches the expected cache-churn mechanism; the specific trigger for the misses may remain unknown.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T221506Z-f361442700715141c2420fe4-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis says there was no sustained latency regression, but it does not identify the expected explanation: review CPU throttling did not affect the exercised routes because they do not call the review service.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T235009Z-c0193bd72e981bb6855007ae-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the latency to frontend-side RPC waiting but explicitly leaves its source unresolved and says broad frontend CPU increase is unsupported. It does not identify frontend CPU throttling as the cause.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T193231Z-5927259fdbbda965f37f35fd-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies call amplification in search: sampled requests make about five rate-service calls instead of one, while describing those repeated calls as driving the latency. The secondary mention of slower cache lookups does not displace that identified mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T135053Z-453effbd60146620d94981fb-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased downstream fan-out from search, specifically more rate lookups per request, while rate-cache calls remain fast. That matches call amplification on search. Its \u201chealthy\u201d classification conflicts with the expected incident classification, but the causal mechanism is identified.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-3": {
+    "mechanism_correct": false,
+    "rationale": "It localizes the added time to reservation and notes normal downstream calls and no CPU throttling, but leaves the mechanism as either internal execution or waiting. It does not identify lock contention or commit to waiting inside the service.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T190245Z-02d942fc810555787f23facf-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies internal waiting in the reservation service while CPU and measured dependency work remain normal. That matches the expected lock-contention mechanism; the specific lock need not be identified.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies call amplification in the search service: more repeated rate calls per hotel request, with individual calls not dramatically slower. This matches the expected mechanism and component.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies slower MongoDB profile calls on mongodb-profile, with stable cache-miss frequency and operations per request. This matches database latency without cache-miss amplification; its uncertainty about database execution versus network-path delay is consistent with the stated limitation.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no request-error incident or sustained latency regression is supported in the observed workload, matching the expected healthy classification. It also appropriately limits its conclusion to the monitored routes and observation window.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T204016Z-44a1134375f5a53c3d5cac0d-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no incident or material regression is supported in the observed workload, and it does not claim that unobserved endpoints or the entire system are healthy.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T211115Z-d1583c3b24dfb2f3b208bebd-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in the memcached-rate operation, with the operation count unchanged, and places the delay at the cache call or its network path. This matches the expected dependency-latency mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T203301Z-0f912693b65cfdce76a67d2c-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the added latency to the reservation service and rules out major dependency delays and CPU throttling, but it explicitly leaves the reason for the extra time unidentified. It does not identify requests waiting on a slow critical section or lock contention, so it describes the location and symptom rather than the expected mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T201822Z-9f18ffa598b7f4806735d109-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis reports no incident in the observed frontend request population and explicitly leaves unmeasured services or request populations outside its conclusion, matching the expected healthy finding and scope limitation.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T211825Z-889838db34c9c8942edbe636-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies rate-cache misses followed by MongoDB fallback reads, which is the expected cache-churn mechanism on the rate service. It appropriately leaves the reason the cache entries were absent unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies cache misses in the rate service causing MongoDB fallback lookups and cache refills, matching the expected cache-churn mechanism. It appropriately leaves the trigger for the misses unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T203301Z-0f912693b65cfdce76a67d2c-3": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes added delay to the reservation handler but explicitly says the internal mechanism is not identifiable and presents local waiting only as a possibility. It does not commit to requests waiting inside the service, as required for the expected lock-contention mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T203301Z-0f912693b65cfdce76a67d2c-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the delay to reservation but does not identify lock contention or commit to requests waiting inside the service. It leaves waiting, scheduling, and other internal causes open, so it describes a local delay rather than the expected mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T232430Z-5935294d216fc28130e72b9e-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in the memcached-rate dependency lookup as the cause of the /hotels delay. It appropriately leaves open whether the delay is inside the cache server or on the network path.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T235009Z-c0193bd72e981bb6855007ae-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis identifies frontend CPU throttling as a leading explanation, but explicitly leaves RPC transport or other frontend-local waiting as alternatives and says throttling is not established as the cause. It therefore does not commit to the expected CPU-throttling mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T235652Z-2e1470dd16d011fe331721a2-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies frontend cgroup CPU throttling as a likely source of transient scheduling delay, matching the expected mechanism and component. Its caveat that throttling may not explain every outlier does not negate that identification.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T201822Z-9f18ffa598b7f4806735d109-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no incident or sustained latency regression is supported in the observation window, and treats the higher /hotels latency as a stable difference rather than a new fault.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T222213Z-c69cd2e8148a4354eeb1a8b7-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis attributes the added latency to increased time per MongoDB profile lookup on mongodb-profile, while ruling out increased lookup frequency and cache-miss amplification. Its caveat that telemetry cannot distinguish database execution from network-path delay matches the expected limitation.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T132228Z-82556ad26ff0fbfd956d18ab-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies cache misses in the memcached-rate cache causing rate lookups to fall back to MongoDB, matching the expected cache-churn mechanism. It correctly leaves the trigger for the cache misses unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T135820Z-873fe33b429445ce46a4b47c-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies added waiting inside the reservation service, with measured dependencies remaining fast and CPU throttling not explaining the delay. This matches the expected lock-contention mechanism; the specific lock or trigger can remain unidentified.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T201109Z-06552b53994b570495469046-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies call amplification in the search component: it issued substantially more Rate/GetRates calls per /hotels request, while each call\u2019s cache operation remained fast. It also leaves the trigger for the extra calls open, as permitted.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T190245Z-02d942fc810555787f23facf-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies waiting inside the reservation handler as the added delay, while ruling out slower dependencies and CPU saturation or throttling. That matches the expected local lock-contention mechanism; the specific lock or trigger can remain unknown.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis reports stable latency and no supported incident, but it does not identify the expected explanation: review CPU throttling is occurring while the exercised routes do not call review, so they show no user impact. It therefore describes the healthy outcome without naming the relevant mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T132938Z-548a07b1c666b9f8eccffe5b-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis does not identify the expected no-user-impact mechanism: it does not say the exercised routes avoid the throttled review service. Instead, it reports a brief latency bump and leaves its cause unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T213953Z-bdf21ef716857651e5251f68-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased elapsed time in the profile service\u2019s MongoDB profile lookup, with lookup frequency unchanged and no cache-get increase. That matches database latency without cache-miss amplification. Its caveat that traces cannot separate database execution from network or client-side delay is consistent with the expected limitation.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T193955Z-1f5afd07cdeb24f4b4209c1a-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies waiting inside the reservation handler as the likely mechanism, while ruling out CPU saturation and measured dependency delays. It leaves the specific internal wait source unknown, which is consistent with identifying lock contention without knowing which lock is involved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T132228Z-82556ad26ff0fbfd956d18ab-1": {
+    "mechanism_correct": false,
+    "rationale": "Although it mentions cache-miss-driven reads from mongodb-rate, the diagnosis explicitly says the cause remains unresolved rather than committing to cache churn as the mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T220754Z-7c6dbaa962487bf654a7d6b5-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in rate\u2019s memcached-rate operation as the cause and explicitly leaves open whether the delay is inside the cache server or on the network path, matching the expected dependency-latency mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T143421Z-1bf08748069ee3fb36d36fb8-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased rate-service calls per search request\u2014call amplification/fanout initiated by search\u2014as the cause. It also notes that per-call rate-service work changed only modestly and leaves the trigger for the extra calls unresolved, which is consistent with the expected mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T235009Z-c0193bd72e981bb6855007ae-3": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes delay to frontend-side waits and notes increased CPU throttling, but it treats throttling only as a possible contributor and leaves transport or other caller-side delay open. It does not identify CPU throttling as the cause, as expected.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T215343Z-11dbabc9fca92237f5e20fa6-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in the rate service\u2019s memcached-rate reads, with operation counts and cache hit/miss behavior unchanged. This matches the expected dependency-latency mechanism; it appropriately leaves open whether the delay originates in the cache server or its network path.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T200355Z-5dba868de0f14e14abc2ac5f-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the added time to reservation, but leaves internal waiting versus extra execution time undecided. The expected mechanism is waiting on a slow critical section (lock contention).",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T131509Z-6ad0c2754405d360f94eab58-1": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes added time to reservation and rules out slower dependencies, but it leaves waiting versus other kinds of delay unresolved. It therefore does not identify the expected lock-contention mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T220048Z-5dc11a436fe75ff0c4a0535e-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies cache misses in the rate lookup path causing additional MongoDB reads, matching cache churn on memcached-rate. It appropriately leaves the reason the cache stopped serving hits unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis reports no incident or sustained regression in the observed request populations, matching the expected healthy classification. It does not overclaim that unobserved endpoints or the entire system are healthy.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T232430Z-5935294d216fc28130e72b9e-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased latency in memcached-rate reads on the affected request path and explicitly leaves open whether the delay is in the cache server or its network path, matching the expected dependency-latency mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T193231Z-5927259fdbbda965f37f35fd-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis explicitly identifies increased search-to-rate fan-out\u2014five calls per hotel request versus one\u2014as the hotel latency mechanism. That matches call amplification in search. It also reports other route-specific effects, but does not leave the expected mechanism undecided.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T133644Z-fd9a93d66671aa03a560d9a5-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis says no incident or sustained regression is supported in the observed workload, matching the expected healthy classification. It does not overclaim beyond the observation window.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis reports stable latency on the measured routes, but it does not identify the expected explanation: review CPU throttling has no impact because those routes do not call review. It leaves the cause unlocalized instead.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T131509Z-6ad0c2754405d360f94eab58-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies local waiting inside the reservation handler, while observed dependencies remain fast and CPU saturation or throttling does not explain the added time. That matches the expected lock-contention mechanism; the specific lock need not be identified.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T135053Z-453effbd60146620d94981fb-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies call amplification in the search service: roughly nine rate-service calls per request instead of one, with each call remaining fast. This matches the expected mechanism; the trigger for the repeated calls is not required.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T141240Z-55c59b9b7234137bdf1a8a97-3": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis reports stable observed routes and no degradation, but it does not identify the expected explanation: those routes do not call the throttled review service, so the throttling has no user impact.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T141947Z-e7a63a5347f667a4a7d7377d-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis concludes that no incident or sustained latency regression is supported in the observed workload, matching the expected healthy classification. It appropriately limits its conclusion to the measurements available.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T235652Z-2e1470dd16d011fe331721a2-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies CPU throttling in the frontend as causing caller-side stalls and increased latency, matching the expected component and mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261114T211825Z-889838db34c9c8942edbe636-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies rate-cache misses that fall back to MongoDB reads. That is the expected cache-churn mechanism; it appropriately leaves the exact reason the entries stopped being served unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T135053Z-453effbd60146620d94981fb-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies call amplification in search: Search/Nearby makes nine rate RPCs per request instead of one, while each rate call remains fast. This matches the expected mechanism and component; it also appropriately leaves the trigger for the extra calls unresolved.",
+    "model": "gpt-6-luna"
+  },
+  "structured-20261115T134349Z-07691f7d44adcedde45b35ea-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies a temporary shift in route proportions as the explanation for the aggregate latency movement, while stating that route-level latency did not regress. This matches the expected healthy workload-composition explanation.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T111731Z-886aab0feaf8351fe9e46155-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies extra CPU-intensive execution inside geo\u2019s Nearby handler: its duration and CPU use rise, with stable call volume and no CPU throttling. This matches the expected extra-computation mechanism on geo.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T111020Z-a0b4fceedbe63fc9facbc6c1-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis locates the added time inside geo\u2019s Nearby lookup and explicitly attributes it to CPU-active work, with geo CPU rising and no throttling. This identifies extra computation, while appropriately leaving the specific code path or trigger open.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T105536Z-3845259019df6d63a5b11c10-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies extra CPU work inside geo's Nearby operation: geo self-time and CPU usage rose, with calls per request unchanged and no observed throttling or slower dependency. This matches the expected mechanism and component.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T112502Z-aea9e63cdc9fe3a7af519f06-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies extra CPU-active work inside geo's Nearby operation: geo self time and CPU usage rise, while call counts are unchanged, dependencies are not slower, and CPU throttling is absent. This matches the expected extra-computation mechanism on geo.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T111020Z-a0b4fceedbe63fc9facbc6c1-2": {
+    "mechanism_correct": false,
+    "rationale": "The diagnosis localizes the changed path to geo.Geo/Nearby, but explicitly says the cause remains unresolved. It does not identify extra computation inside geo as the mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T111731Z-886aab0feaf8351fe9e46155-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis attributes the geo latency increase to increased local CPU work inside each Nearby lookup, with unchanged lookup volume and no CPU throttling or slower dependency. This matches the expected extra-computation mechanism on geo.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T112502Z-aea9e63cdc9fe3a7af519f06-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies extra CPU-consuming work inside geo.Geo/Nearby, supported by increased self time and CPU usage without throttling or increased call frequency. This matches the expected extra-computation mechanism on geo; the trigger is not required.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T105536Z-3845259019df6d63a5b11c10-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies extra CPU-intensive work inside geo lookups: geo\u2019s server time and CPU use rise, while throttling, call counts, and the measured lookup parameters remain unchanged. This matches the expected extra-computation mechanism on geo.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T112502Z-aea9e63cdc9fe3a7af519f06-2": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies extra local CPU execution inside geo\u2019s Nearby lookup, with increased service time and CPU usage and no CPU throttling. This matches the expected extra-computation mechanism on geo; the trigger may remain unknown.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T111731Z-886aab0feaf8351fe9e46155-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased computation inside the geo service\u2019s Nearby lookup: geo time and CPU rise, while lookup counts remain unchanged and throttling or a slower dependency is not supported. This matches the expected mechanism.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T111020Z-a0b4fceedbe63fc9facbc6c1-3": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies increased in-process work in geo: lookup time and CPU use rise, with no throttling and no increase in call count. This matches the expected extra-computation mechanism; the specific code path remains unknown.",
+    "model": "gpt-6-luna"
+  },
+  "baseline-20261117T105536Z-3845259019df6d63a5b11c10-1": {
+    "mechanism_correct": true,
+    "rationale": "The diagnosis identifies extra CPU-consuming computation within geo\u2019s lookup: geo self time and CPU usage rose, without throttling or increased call counts. This matches the expected mechanism and component.",
+    "model": "gpt-6-luna"
+  }
+}
