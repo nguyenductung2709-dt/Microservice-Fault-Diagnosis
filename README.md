@@ -8,7 +8,7 @@ and traces on its own and reports the root cause, backed by cited evidence.
 
 **Topic: LLM agents for root cause analysis (RCA) in microservice applications.**
 
-In a microservice application, a single user request can pass through multiple services, caches, and databases. Therefore, when it slows down, the cause can be almost anywhere. Monitoring can handle outright failures, such as a crashed service or an error spike, well. However, subtle performance faults are more difficult to diagnose and can be missed by monitoring alerts. For example, when the latency for a user request rises, but no alert says *why*, an engineer has to dig through dashboards, logs, and traces to find the root cause, which is very time-consuming and inefficient. Therefore, we want to investigate and build LLM agents that can query monitoring metrics, reason, and automate the investigation.
+In a microservice application, a single user request can pass through multiple services, caches, and databases. Therefore, when it slows down, the cause can be almost anywhere. Monitoring can handle outright failures, such as a crashed service or an error spike, well. However, subtle performance faults are more difficult to diagnose and can be missed by monitoring alerts. For example, when the latency for a user request rises, but no alert says *why*, an engineer has to dig through dashboards, logs, and traces to find the root cause, which is very time-consuming and inefficient. Therefore, I want to investigate and build LLM agents that can query monitoring metrics, reason, and automate the investigation.
 
 **Research questions**
 
@@ -21,7 +21,7 @@ In a microservice application, a single user request can pass through multiple s
 
 ```mermaid
 flowchart LR
-    app["<b>Microservice testbed</b><br/>an app we can<br/>break on purpose"]
+    app["<b>Microservice testbed</b><br/>an app I can<br/>break on purpose"]
     mon["<b>Monitoring</b><br/>metrics, logs<br/>and traces"]
     exp["<b>Experiments</b><br/>inject faults, record<br/>incidents with known cause"]
     agent["<b>RCA agent</b><br/>investigates from<br/>the symptom only"]
@@ -29,7 +29,7 @@ flowchart LR
     app --> mon --> exp --> agent --> eval
 ```
 
-We run a microservice application with the standard monitoring stack including metrics, logs, and traces. We then inject subtle faults while traffic is running and record each incident together with its true cause. The agent investigates every incident without seeing that answer. We develop the agent on one set of incidents, freeze it, and score it on separately recorded ones, against standard monitoring methods and with different LLMs.
+I run a microservice application with the standard monitoring stack including metrics, logs, and traces. I then inject subtle faults while traffic is running and record each incident together with its true cause. The agent investigates every incident without seeing that answer. I develop the agent on one set of incidents, freeze it, and score it on separately recorded ones, against standard monitoring methods and with different LLMs.
 
 ## 3. Implementation
 
@@ -58,7 +58,7 @@ flowchart LR
 
 ### Testbed ([`hotel-reservation/`](hotel-reservation/))
 
-The hotel reservation app from DeathStarBench: Go services over gRPC with MongoDB and memcached, run with Docker Compose. We added two fault hooks: TCP proxies on database and cache links, and policy files the services read at runtime.
+The hotel reservation app from DeathStarBench: Go services over gRPC with MongoDB and memcached, run with Docker Compose. I added two fault hooks: TCP proxies on database and cache links, and policy files the services read at runtime.
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,7 @@ flowchart LR
 
 ### Monitoring
 
-We instrumented every service with OpenTelemetry. Traces go to Jaeger,
+I instrumented every service with OpenTelemetry. Traces go to Jaeger,
 metrics are scraped by Prometheus, and JSON logs are shipped by Alloy to Loki. The agent
 queries these three backends read-only; Grafana is there for humans.
 
@@ -149,15 +149,15 @@ A run works like this:
 - The agent calls tools to explore. Every tool result is saved with a query ID.
 - It writes a report: is something wrong, in which service, what the cause is, and the
    evidence. Each number in the evidence must name the query ID it came from.
-- We check every number against the saved result of that query. If one doesn't match, the
+- Every number is checked against the saved result of that query. If one doesn't match, the
    agent gets one chance to fix it; otherwise that claim is removed.
 
-To keep the agent general, its prompt and tool descriptions never mention our services or
+To keep the agent general, its prompt and tool descriptions never mention the app's services or
 faults. A unit test checks this.
 
 ### Evaluation ([`agent/`](agent/))
 
-**Test set.** We developed the agent on a separate set of development incidents, then froze
+**Test set.** I developed the agent on a separate set of development incidents, then froze
 it. The final results come from 35 test incidents the agent was never tuned on, recorded in
 four separate batches.
 
@@ -169,7 +169,7 @@ four separate batches.
 | Service | Did it blame the right service? | rule |
 | Cause | Did it name the right cause? | LLM judge, since the cause is free text |
 
-**Baselines.** To compare against standard monitoring, we built two simple methods and ran
+**Baselines.** To compare against standard monitoring, I built two simple methods and ran
 them on the same incidents:
 
 - **Alert rules:** threshold alerts on latency, call rates, errors and CPU, as an on-call
@@ -220,8 +220,8 @@ incident, the other models ran once.
 *Valid reports: share of runs that produced a complete, parseable report. Cost: tokens used
 times the provider's listed price per token (November 2026), averaged per run.*
 
-The model makes the largest difference of anything we changed. GPT-6.1 Terra was more accurate
-and faster than our main model, but about six times more expensive per run. Terra is faster because it
+The model makes the largest difference of anything I changed. GPT-6.1 Terra was more accurate
+and faster than my main model, but about six times more expensive per run. Terra is faster because it
 runs several tool calls at once and finishes in fewer rounds (7 vs. 10), and it thinks much
 less before answering (about 300 vs. 6,000 reasoning tokens per run). The small open models mostly could not complete an
 investigation: DeepSeek often returned invalid JSON, GLM's reports failed the evidence check
@@ -232,21 +232,33 @@ The scored outputs behind these tables are in [`results/`](results/), and
 
 ## 5. Lessons learnt
 
-**Experiments with problems that existing deterministic tools can't solve.** Service crashes and errors already trigger alerts which is much faster and cheaper than using LLM agents. Therefore, we should only use LLM agents for cases where traditional deterministic systems cannot reliably detect the cause.
+**Experiments with problems that existing deterministic tools can't solve.** Service crashes and errors already trigger alerts which is much faster and cheaper than using LLM agents. Therefore, LLM agents should only be used for cases where traditional deterministic systems cannot reliably detect the cause.
 
 **The model choice is very important to the agent.** With the same tools and instructions, results ranged from 0% to 96%. The small models could not follow the process; they returned broken reports or cited queries they never ran. A stronger model, on the other hand, was both more accurate and faster.
 
-**Good tools are more important than long instructions.** Our biggest improvement came from one tool that shows how each request's path changed during the incident. If we added more instructions into the prompt, it would only help that specific case and could not be generalized for other cases.
+**Good tools are more important than long instructions.** The biggest improvement came from one tool that shows how each request's path changed during the incident. If I added more instructions into the prompt, it would only help that specific case and could not be generalized for other cases.
 
-**Make the agent show its proof.** AI can sound confident even when it is wrong, so we made the agent back every claim with data, and we double-check that data automatically.
+**Make the agent show its proof.** AI can sound confident even when it is wrong, so I made the agent back every claim with data, and that data is double-checked automatically.
 
 ## 6. Future work
 
-**More realistic tests.** Although the fault incidents that we created can be seen on real production system, because we created all the faults ourselves, the scale of the application and the faults are not big compared to real production microservices application. Testing on a bigger app, with real incidents would make the results more convincing.
+**More realistic tests.** Although the fault incidents that I created can be seen on real production system, because I created all the faults myself, the scale of the application and the faults are not big compared to real production microservices application. Testing on a bigger app, with real incidents would make the results more convincing.
 
-**Harder problems.**  Right now each test has only one fault, it starts suddenly, and the traffic is steady. Real systems are messier, so next we would test several faults at once, problems that build up slowly, and busier, less predictable traffic.
+**Harder problems.**  Right now each test has only one fault, it starts suddenly, and the traffic is steady. Real systems are messier, so next I would test several faults at once, problems that build up slowly, and busier, less predictable traffic.
 
 **Fairer comparison.** Compare against existing research tools for finding root causes, test more cases of each fault, and have experts manually check the evaluation results without relying too much on LLM-as-a-judge.
+
+## 7. AI usage
+
+| Step | AI usage |
+|---|---|
+| Ideation | None. The research idea and questions are my own. |
+| System Design | None. I design the system and the agent's flow myself. |
+| Implementation | Claude Code helped write and debug code. |
+| Evaluation | No AI assistance. The LLM judge that scores the cause is part of the method (see [Evaluation](#evaluation-agent)). |
+| Report and documentation | Claude Code helped fix the grammar and wording, it also helps creating graphs in the documentation. |
+
+**Verification.** I reviewed all AI-generated code and verified it with unit tests before using it. Documentation changes made by coding agents are also being carefully proofread.
 
 ## Run it yourself
 

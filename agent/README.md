@@ -2,7 +2,7 @@
 
 An LLM agent that investigates a reported slowdown on the
 [hotel reservation testbed](../hotel-reservation/). It gets a symptom and a time window,
-queries Prometheus, Loki and Jaeger itself (read-only), and reports a cause with cited evidence.
+queries Prometheus, Loki and Jaeger (read-only), and reports a cause with cited evidence.
 
 ```sh
 .venv/bin/python -B agent/agent.py <case> --output <dir>
@@ -35,20 +35,16 @@ On the last turn tools are disabled, so the agent always reports with the eviden
 
 ## Tools
 
-| Tool | What it does |
+| Tool | Purposes |
 |---|---|
-| `query_metrics`, `query_logs` | Raw PromQL / LogQL |
+| `query_metrics`, `query_logs` | Raw PromQL / LogQL to get metrics and logs |
 | `find_traces`, `get_trace` | Sample traces and read one trace's spans |
 | `discover_schema` | List metric labels, log fields, trace operations and dependencies |
 | `summarize_timeseries` | A metric over consecutive time buckets |
 | `aggregate_metrics`, `aggregate_logs` | Counts, rates and means per time window |
 | `compare_log_distribution` | Mean, p95, p99 and traffic share per window, e.g. per route |
-| `compare_dependency` | For one dependency: time per call and calls per request |
-| `compare_trace_paths` | From sampled traces: calls per request and time spent inside each service |
-
-The comparison tools compute numbers in the backend and return named windows, so claims can
-cite exact values. `compare_trace_paths` tells *more calls* apart from *slower calls*, and
-time *inside* a service from time waiting on what it calls.
+| `compare_dependency` | For each dependency returns time per call and calls per request |
+| `compare_trace_paths` | From each sample trace returns calls per request and time spent inside each service |
 
 ## Output
 
@@ -79,5 +75,4 @@ correct or incorrect with a one-line reason.
   blames another component, or lists several causes without committing to one.
 - **Healthy controls:** correct means reporting no regression.
 
-A human verdict in `review.json` overrides the judge. The judge is from the same model
-family as the agent, which is a known limitation.
+A human verdict in `review.json` can override the judge decisions.
